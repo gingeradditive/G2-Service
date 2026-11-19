@@ -50,9 +50,12 @@ creazione dell'immagine e Moonraker a ogni aggiornamento. Vedi
 
 ## Matrice LED
 
-`matrix/run_display.sh` scrive un messaggio sulla matrice MAX7219 collegata via SPI. Non è
-un'API: lo chiama Kalico con `gcode_shell_command`, e `install.sh` lo installa insieme al resto
-(vedi [06 — Matrice LED](docs/06-matrice-led.md)).
+La matrice MAX7219 la pilota il servizio `g2-matrix` (`matrix/matrix_daemon.py`), installato
+da `install.sh` insieme al resto. Kalico le manda i messaggi con `gcode_shell_command`
+(`matrix/run_display.sh`); durante la stampa mostra l'avanzamento, a riposo "G2 Ready" alternato
+all'IP. GingerView la spegne fino al riavvio o ne cambia la luminosità con
+`GET`/`POST /service/matrix`. Opzioni per macchina in `/etc/g2/matrix.env`, mai nella config
+Kalico (vedi [06 — Matrice LED](docs/06-matrice-led.md)).
 
 ```gcode
 LED_MESSAGE MSG="STAMPA IN CORSO"

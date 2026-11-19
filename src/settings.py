@@ -32,6 +32,9 @@ ETC_DIR = Path("/etc/g2")
 # Dove G2-OS monta la chiavetta (pmount, modulo `61-EnableUSB`), direttamente e non in una
 # sottocartella: una chiavetta alla volta.
 MEDIA_DIR = Path("/media")
+# Cartella in RAM del servizio della matrice LED (`RuntimeDirectory` di g2-matrix, docs 06):
+# ci sta l'interruttore, che così si azzera da solo a ogni riavvio.
+MATRIX_RUN_DIR = Path("/run/g2-matrix")
 
 _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"0", "false", "no", "off"})
@@ -48,6 +51,14 @@ class Settings:
     etc_dir: Path
     printer_data_dir: Path
     media_dir: Path
+    # Default qui e non in `from_env` soltanto: i test costruiscono `Settings` a mano e non
+    # devono conoscere un campo che non usano. In sviluppo `from_env` lo porta in `.devdata`.
+    matrix_run_dir: Path = MATRIX_RUN_DIR
+
+    @property
+    def matrix_settings_file(self) -> Path:
+        """Impostazioni persistenti della matrice (luminosità), lette anche da g2-matrix."""
+        return self.etc_dir / "matrix.json"
 
     @property
     def serial_file(self) -> Path:
@@ -85,6 +96,10 @@ class Settings:
             media_dir=_as_path(
                 environ.get("G2_SERVICE_MEDIA_DIR"),
                 default=DEV_DATA_DIR / "media" if mock else MEDIA_DIR,
+            ),
+            matrix_run_dir=_as_path(
+                environ.get("G2_SERVICE_MATRIX_RUN_DIR"),
+                default=DEV_DATA_DIR / "run" / "g2-matrix" if mock else MATRIX_RUN_DIR,
             ),
         )
 

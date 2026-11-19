@@ -91,12 +91,14 @@ giallo-verde CLK.
 | Cosa | Dove |
 |---|---|
 | Firmware ESP32-C3 | `matrix/esp32/matrice_uart/matrice_uart.ino` |
-| Script lato Raspberry | `matrix/led_matrix_display.py --uart /dev/serial0` |
+| Servizio lato Raspberry | `g2-matrix` (`matrix/matrix_daemon.py`), vedi [06](06-matrice-led.md) |
 | Scelta del backend per macchina | `/etc/g2/matrix.env` con `MATRIX_ARGS="--uart /dev/serial0"` |
 
-- Senza `/etc/g2/matrix.env` lo script usa lo SPI diretto come prima: le altre G2 non cambiano.
+- Senza `/etc/g2/matrix.env` il servizio usa lo SPI diretto: le altre G2 non cambiano.
 - La configurazione Kalico (`90_matrix.cfg`) **non cambia**: `LED_MESSAGE` chiama sempre
-  `run_display.sh`, che legge `matrix.env`.
+  `run_display.sh`; `matrix.env` lo legge systemd all'avvio di `g2-matrix`.
+- L'ESP salva in flash solo un frame rimasto uguale per 10 s: durante lo scorrimento ne arriva
+  uno nuovo ogni pochi decimi di secondo, e salvarli tutti consumerebbe la flash.
 - Sul Raspberry non serve nessuna libreria nuova: la seriale si apre con `termios`, senza pyserial.
 - `/dev/serial0` (ttyAMA0) è libera: nessuna console sopra (`cmdline.txt` ha solo `console=tty1`)
   e Kalico usa solo dispositivi USB. `enable_uart=1` e `dtoverlay=disable-bt` sono già nella

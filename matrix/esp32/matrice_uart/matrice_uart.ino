@@ -12,14 +12,17 @@
 //   - un frame con CRC sbagliato viene scartato: resta l'ultimo messaggio valido;
 //   - la matrice viene riscritta da capo (configurazione compresa) ogni secondo, così un
 //     disturbo che sporca i registri dei MAX7219 sparisce da solo;
-//   - l'ultimo frame valido è salvato in flash e rimostrato dopo un riavvio. Si scrive solo
-//     quando il contenuto cambia: il Raspberry ripete lo stesso frame ogni 5 secondi.
+//   - l'ultimo frame valido è salvato in flash e rimostrato dopo un riavvio. Si scrive solo un
+//     frame rimasto uguale per STABILE_MS e diverso da quello già salvato: il Raspberry ripete
+//     lo stesso frame ogni 5 secondi, e mentre un testo scorre ne manda uno nuovo ogni 100 ms,
+//     che salvato a ogni passo consumerebbe la flash in poche settimane.
 
 #include <Preferences.h>
 
 const uint8_t PIN_CLK = 5, PIN_DIN = 6, PIN_CS = 7, PIN_RX = 20;
 const uint8_t MAX_MODULI = 16;
 const uint32_t REFRESH_MS = 1000;
+const uint32_t STABILE_MS = 10000;  // un frame va in flash solo dopo 10 s senza cambiare
 const uint32_t TIMEOUT_BYTE_MS = 100;  // pausa oltre la quale un frame a metà si butta
 const uint16_t MEZZO_CLOCK_US = 50;    // circa 10 kHz: i fili sono corti, la velocità non conta
 
@@ -28,6 +31,12 @@ Preferences flash;
 uint8_t moduli = 8;
 uint8_t intensita = 1;
 uint8_t schermo[8 * MAX_MODULI];  // [riga * moduli + modulo]
+
+// Ultimo frame valido ricevuto, in attesa di finire in flash quando smette di cambiare.
+uint8_t corrente[2 + 8 * MAX_MODULI];
+size_t lunghezzaCorrente = 0;
+uint32_t cambiatoIl = 0;
+bool daSalvare = false;
 
 // ---- MAX7219 -------------------------------------------------------------------------------
 
@@ -86,13 +95,23 @@ void applicaFrame(const uint8_t *corpo, size_t lunghezza, bool salva) {
   moduli = corpo[0];
   intensita = corpo[1] & 0x0F;
   memcpy(schermo, corpo + 2, 8 * moduli);
-  if (salva) {
-    uint8_t salvato[sizeof(buf)];
-    size_t n = flash.getBytes("frame", salvato, sizeof(salvato));
-    if (n != lunghezza || memcmp(salvato, corpo, lunghezza) != 0) {
-      flash.putBytes("frame", corpo, lunghezza);
-      Serial.println("frame salvato in flash");
-    }
+  if (salva && (lunghezza != lunghezzaCorrente || memcmp(corrente, corpo, lunghezza) != 0)) {
+    memcpy(corrente, corpo, lunghezza);
+    lunghezzaCorrente = lunghezza;
+    cambiatoIl = millis();
+    daSalvare = true;
+  }
+}
+
+// Scrive in flash il frame corrente se non cambia da STABILE_MS ed è diverso da quello salvato.
+void salvaSeStabile() {
+  if (!daSalvare || millis() - cambiatoIl < STABILE_MS) return;
+  daSalvare = false;
+  uint8_t salvato[sizeof(corrente)];
+  size_t n = flash.getBytes("frame", salvato, sizeof(salvato));
+  if (n != lunghezzaCorrente || memcmp(salvato, corrente, lunghezzaCorrente) != 0) {
+    flash.putBytes("frame", corrente, lunghezzaCorrente);
+    Serial.println("frame salvato in flash");
   }
 }
 
@@ -157,4 +176,5 @@ void loop() {
     aggiornaMatrice();
     ultimoRefresh = millis();
   }
+  salvaSeStabile();
 }

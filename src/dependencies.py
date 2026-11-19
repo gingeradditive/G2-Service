@@ -12,6 +12,7 @@ from fastapi import Depends, Request
 from src.services.container import Services
 from src.services.health import HealthService
 from src.services.jobs import JobRegistry
+from src.services.matrix import MatrixService
 from src.services.network import NetworkService
 from src.services.timezone import TimezoneService
 from src.services.usb import UsbService
@@ -42,6 +43,10 @@ def get_timezone_service(
 
 def get_usb_service(services: Annotated[Services, Depends(get_services)]) -> UsbService:
     return services.usb
+
+
+def get_matrix_service(services: Annotated[Services, Depends(get_services)]) -> MatrixService:
+    return services.matrix
 
 
 def get_job_registry(services: Annotated[Services, Depends(get_services)]) -> JobRegistry:
