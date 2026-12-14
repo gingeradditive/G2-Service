@@ -233,15 +233,18 @@ G2-Service/
 ├── Scripts/
 │   ├── install.sh              installazione e aggiornamento su Raspberry Pi
 │   ├── g2-service.service      unit systemd (`__REPO_DIR__` sostituito da install.sh)
+│   ├── g2-matrix.service       unit del servizio della matrice LED, legata a g2-service
 │   └── g2-service.nginx.conf   la `location ^~ /service/` depositata in g2-locations.d/
-├── matrix/            script della matrice LED, chiamato da Kalico (06)
-│   ├── run_display.sh          wrapper invocato da `gcode_shell_command`
-│   └── led_matrix_display.py   scrive il messaggio sulla matrice MAX7219 via SPI
+├── matrix/            servizio della matrice LED, `g2-matrix` (06)
+│   ├── run_display.sh          invocato da `gcode_shell_command`: consegna il messaggio
+│   ├── matrix_daemon.py        il servizio: legge messaggio, interruttore e Moonraker
+│   ├── scene.py / display.py   cosa mostrare / come disegnarlo (SPI o seriale)
+│   └── led_matrix_display.py   prova a mano dell'hardware
 ├── docs/
 ├── src/               vedi "Organizzazione del codice"
 └── .devdata/          sostituto locale di /etc/g2 e printer_data in sviluppo — non versionato
 ```
 
 `matrix/` non sta sotto `src/` di proposito: `src/` è l'applicazione FastAPI, la matrice è un
-eseguibile a parte che condivide solo il repository e il venv (vedi
+processo a parte che condivide il repository, il venv e i file di stato in `/run/g2-matrix` (vedi
 [06](06-matrice-led.md#struttura-nel-repository)).

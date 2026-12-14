@@ -28,6 +28,7 @@ def make_client(tmp_path) -> Callable[[MockScenario | None], TestClient]:
             etc_dir=tmp_path / "etc" / "g2",
             printer_data_dir=tmp_path / "printer_data",
             media_dir=tmp_path / "media",
+            matrix_run_dir=tmp_path / "run" / "g2-matrix",
         )
         return TestClient(create_app(settings))
 

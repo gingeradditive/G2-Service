@@ -5,3 +5,8 @@
 pytest==8.4.2
 httpx==0.28.1
 ruff==0.14.4
+
+# Il rendering della matrice (matrix/display.py) usa i font di luma.core e Pillow. In
+# requirements.txt hanno il marker del Raspberry; qui servono senza, per provare il disegno
+# anche su macOS. luma.led_matrix (lo SPI vero) resta solo sul Raspberry.
+luma.core>=2.4.0

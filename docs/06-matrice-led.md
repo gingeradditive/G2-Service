@@ -1,8 +1,9 @@
 # 06 — Matrice LED
 
-> **Implementato e verificato**: `matrix/` è nel repository, le dipendenze sono in
-> `requirements.txt`, `Scripts/install.sh` fa la sua parte, la prova sulla macchina vera è stata
-> fatta e il percorso in `90_matrix.cfg` è stato aggiornato.
+> **Stato**: il primo modello (un processo per messaggio) è stato verificato sulla macchina vera.
+> Il servizio sempre attivo `g2-matrix` descritto qui, con spegnimento da GingerView,
+> avanzamento, stati automatici, "G2 Ready"/IP, luminosità e scorrimento, è implementato e
+> provato con i test e il rendering in locale; **manca la verifica su una G2** (`MTX-6`).
 
 ## Cos'è
 
@@ -47,6 +48,9 @@ erano disturbi elettromagnetici (EMI) indotti sui cavi lunghi. Quindi, se la mat
 
 Il clock a 500 kHz resta comunque: non costa niente e lascia più margine contro i disturbi.
 
+Su cavi lunghi (circa 5 m) nemmeno questo basta: le prove e la soluzione con un ESP32-C3
+accanto alla matrice, collegato in seriale, sono in [08 — Matrice LED su cavo lungo](08-matrice-led-cavo-lungo.md).
+
 ## Perché sta in G2-Service
 
 La matrice è **hardware dell'host**, non della stampante: si pilota da GPIO/SPI con privilegi di
@@ -57,33 +61,213 @@ La ragione pratica pesa quanto quella di principio: così il codice della matric
 da solo**. Il blocco `[update_manager g2-service]` che è già su ogni macchina
 ([05](05-deploy-e-sviluppo.md#aggiornamento-tramite-lupdate_manager-di-moonraker)) fa `git pull`,
 reinstalla le dipendenze e richiama `Scripts/install.sh`: la matrice entra in quel giro senza
-aggiungere né un repository, né un blocco `update_manager`, né un secondo servizio da tenere in
-piedi.
+aggiungere né un repository né un blocco `update_manager`. Il suo servizio systemd
+(`g2-matrix`) è legato a `g2-service` con `PartOf=`: quando Moonraker riavvia `g2-service` dopo
+un aggiornamento si riavvia anche la matrice, senza toccare `managed_services`.
 
 L'alternativa — un repo `G2-MatrixController` con un proprio `update_manager` — significherebbe un
 secondo venv, un secondo install script e un secondo blocco da mantenere in `moonraker.conf`, per
 due file.
 
-## Cosa **non** è
+## Come funziona
 
-- **Non è un'API.** Non c'è nessun endpoint `/service/matrix/…`, e il servizio FastAPI non viene
-  coinvolto: chi scrive sulla matrice è Kalico, con un processo separato di pochi secondi di vita.
-  Un endpoint HTTP si aggiungerà solo se un giorno servirà a GingerView, e oggi non serve.
-- **Non è un servizio systemd.** Nessun demone: il processo lo lancia e lo termina la macro gcode.
+Un solo processo possiede la matrice: **`g2-matrix`**, un servizio systemd sempre attivo
+(`matrix/matrix_daemon.py`, utente `pi`). Gli altri gli lasciano dei file e lui li rilegge ogni
+mezzo secondo:
+
+```
+Kalico ── LED_MESSAGE ──▶ run_display.sh ──▶ /run/g2-matrix/message
+GingerView ──▶ G2-Service  POST /service/matrix ──▶ /run/g2-matrix/off
+                                                └─▶ /etc/g2/matrix.json   (luminosità)
+Moonraker ◀── ogni 5 s ── g2-matrix ──▶ SPI  oppure  seriale → ESP32-C3 (docs 08)
+```
+
+- **`/run/g2-matrix/message`**: l'ultimo `LED_MESSAGE`. `run_display.sh` lo scrive in modo
+  atomico (file temporaneo + `mv`) e termina subito.
+- **`/run/g2-matrix/off`**: se esiste, la matrice resta spenta. `/run` è in RAM: **lo
+  spegnimento sparisce da solo a ogni riavvio** e la matrice torna accesa, senza logica di reset.
+  La cartella è la `RuntimeDirectory` di `g2-matrix`, con `RuntimeDirectoryPreserve=yes`: un
+  riavvio del solo servizio (un aggiornamento) non la svuota.
+- **`/etc/g2/matrix.json`**: impostazioni che devono durare, oggi solo la luminosità
+  (`{"brightness": 4}`). La scrive G2-Service, che gira come root, con permessi 0644.
+- **Moonraker** (`/printer/objects/query?webhooks&print_stats&virtual_sdcard`), interrogato in
+  un thread a parte ogni 5 s: una risposta lenta non fa scattare lo scorrimento.
+
+**Niente di tutto questo sta nella configurazione Kalico.** G2-Configs viene sovrascritta dagli
+aggiornamenti: `90_matrix.cfg` e le chiamate `LED_MESSAGE` nelle macro restano quelle di sempre.
+
+## Cosa mostra
+
+In ordine di priorità, vince la prima che vale (`matrix/scene.py`):
+
+1. **spenta da GingerView** → matrice vuota, qualunque cosa succeda;
+2. **"Error"** se Kalico è in `shutdown`/`error` o la stampa è in errore;
+3. **"Paused"** se la stampa è in pausa;
+4. **la stampa** al posto del messaggio `Printing`, se la stampa è in corso, come scelto in
+   GingerView (`printDisplay`):
+   - `text` — la scritta `Printing`;
+   - `percent` — `47%`;
+   - `bar` — una barra su tutta la larghezza;
+   - `percentBar` (default) — `47%` e la barra;
+   - `elapsed` — tempo trascorso, `3h 12m`;
+   - `remaining` — tempo rimanente, `-2h 48m` (il meno lo distingue dal trascorso in 64 px).
+
+   Numeri identici a GingerView: percentuale da `virtual_sdcard.progress` con lo stesso
+   arrotondamento, trascorso da `print_stats.print_duration`, rimanente come
+   `DashboardPrintJobPanel` (dal ritmo reale appena l'avanzamento supera lo 0,1%, prima dalla
+   stima dello slicer nei metadati del file; se non c'è nessuna delle due, `Printing`). I tempi
+   sono al minuto;
+5. **il ciclo di riposo** al posto del messaggio di avvio `G2` (e dopo Finish/Cancel, se è
+   scaduto il tempo scelto in `returnToIdleMinutes`): le voci scelte in GingerView
+   (`idleItems`), ognuna per i suoi secondi, nell'ordine dell'elenco. Default: "G2 Ready" 12 s,
+   IP 3 s, seriale spento (5 s), testo personalizzato spento (5 s).
+   - **Testo personalizzato** (`customText`, 1–40 caratteri, default "Ginger Additive"): per
+     esempio il nome dello stand in fiera. Se è più largo della matrice scorre.
+   - **IP**: senza schermo è il modo più rapido per sapere dove aprire GingerView. Senza rete
+     la voce si salta.
+   - **Seriale**: letto da `/etc/g2/serial` (FAC-1); finché manca si mostra il segnaposto
+     `G2-0001-26`.
+   - IP e seriale usano il font piccolo di luma (4 px a carattere) per stare fermi nei 64 px.
+   - Se nessuna voce si può mostrare (solo l'IP e niente rete) resta "G2 Ready";
+6. **dopo una stampa**, con i messaggi `Finish`/`Cancel` (configurabili con
+   `MATRIX_FINISH_MESSAGES`): il messaggio, la durata della stampa conclusa
+   (`print_stats.print_duration`, `5h 12m`) o i due alternati ogni 4 s (`afterPrintDisplay`).
+   Senza una durata nota resta il messaggio. Con `returnToIdleMinutes` > 0, passati quei minuti
+   dall'arrivo del messaggio si torna al ciclo di riposo; l'età del messaggio si legge
+   dall'mtime di `/run/g2-matrix/message`, quindi vale anche dopo un riavvio del servizio;
+7. **l'ultimo messaggio** (`Starting`, …).
+
+**Caratteri.** I font di luma hanno 256 glifi della code page 437 e li cercano con `ord(c)`:
+un "€" faceva cadere il servizio (IndexError) e "ù" usciva come un altro simbolo. I testi si
+convertono in CP437 (accenti italiani compresi) e i caratteri che non esistono diventano "?".
+
+Se Moonraker non risponde (all'avvio, o con Kalico disconnesso) si salta agli ultimi due: la
+matrice mostra i messaggi come se Moonraker non ci fosse.
+
+I testi più larghi della matrice **scorrono**: fermi 2 s all'inizio, scorrono finché la fine
+arriva al bordo, fermi 2 s, da capo. La velocità si sceglie in GingerView (`scrollSpeed`:
+`slow` 6, `normal` 10, `fast` 16 px/s). Quelli che ci stanno restano centrati e fermi.
+
+Il frame si manda quando cambia e comunque ogni 5 s: un reset dell'ESP o un frame perso si
+sistemano da soli.
+
+## API: spegnimento e luminosità
+
+`GET /service/matrix` →
+
+```json
+{
+  "enabled": true,
+  "brightness": 1,
+  "printDisplay": "percentBar",
+  "idleItems": [
+    { "id": "ready", "enabled": true, "seconds": 12 },
+    { "id": "ip", "enabled": true, "seconds": 3 },
+    { "id": "serial", "enabled": false, "seconds": 5 }
+  ]
+}
+```
+
+`POST /service/matrix` con i soli campi da cambiare (stessa convenzione di `/service/timezone`):
+
+- `enabled: false` spegne la matrice **fino al prossimo riavvio** (riprese per i social);
+  `true` la riaccende e mostra subito quello che mostrerebbe adesso;
+- `brightness` 0–15, i livelli del registro intensità del MAX7219. Se non è mai stata
+  impostata vale `--brightness` di `MATRIX_ARGS` (default 16, cioè livello 1);
+- `printDisplay`: `text`, `percent`, `bar`, `percentBar`, `elapsed`, `remaining`;
+- `idleItems`: **tutte** le voci (`ready`, `ip`, `serial`, `custom`) una volta sola,
+  nell'ordine del ciclo, con `enabled` e `seconds` 1–60; almeno una attiva. In lettura, un
+  `matrix.json` di una versione precedente riceve le voci nuove in coda, coi default;
+- `customText` 1–40 caratteri, una riga;
+- `afterPrintDisplay`: `message`, `duration`, `both`;
+- `returnToIdleMinutes` 0–240 (0 = mai);
+- `scrollSpeed`: `slow`, `normal`, `fast`.
+
+`GET /service/matrix/frame` restituisce quello che la matrice mostra adesso
+(`{available, width, height, rows, brightness}`, una stringa di `0`/`1` per riga): il servizio
+della matrice lo pubblica in `/run/g2-matrix/frame` a ogni cambio, e GingerView lo usa per
+l'anteprima dal vivo in cima alla pagina. `available: false` se il servizio non è attivo.
+
+Tutto tranne `enabled` resta salvato in `/etc/g2/matrix.json` (stesse chiavi camelCase) anche
+dopo riavvii e aggiornamenti. Il servizio della matrice legge ogni campo per conto suo: un
+valore rovinato prende il default senza trascinarsi dietro gli altri. I default stanno sia in
+`src/models/matrix.py` sia in `matrix/scene.py`, e un test verifica che coincidano.
+
+Valori fuori intervallo sono `422`. In mock scrive gli stessi file sotto `.devdata`. In GingerView sta in
+*Settings → LED matrix*.
+
+## Opzioni per macchina
+
+In **`/etc/g2/matrix.env`**, fuori dal repository e dalla config Kalico, letto da systemd
+(`EnvironmentFile`). Tutte facoltative:
+
+| Variabile | Default | A cosa serve |
+|---|---|---|
+| `MATRIX_ARGS` | — | opzioni del programma, es. `--uart /dev/serial0` (docs 08), `--cascaded`, `--brightness`, `--spi-speed` |
+| `MATRIX_PROGRESS_MESSAGE` | `Printing` | messaggio sostituito dall'avanzamento |
+| `MATRIX_IDLE_MESSAGE` | `G2` | messaggio sostituito dal ciclo di riposo |
+| `MATRIX_FINISH_MESSAGES` | `Finish,Cancel` | messaggi di fine stampa, per le scelte "dopo la stampa" |
+| `MATRIX_MOONRAKER_URL` | `http://127.0.0.1:7125` | dove interrogare Moonraker |
+
+Dopo averlo cambiato: `sudo systemctl restart g2-matrix`.
 
 ## Struttura nel repository
 
 ```
 G2-Service/
 ├── requirements.txt          include le dipendenze della matrice, con i marker (sotto)
+├── Scripts/g2-matrix.service unit systemd, installata da install.sh
 └── matrix/
-    ├── run_display.sh        il wrapper invocato da Kalico — eseguibile
-    └── led_matrix_display.py il programma vero
+    ├── run_display.sh        invocato da Kalico: consegna il messaggio e termina — eseguibile
+    ├── matrix_daemon.py      il servizio: legge i file e Moonraker, disegna
+    ├── scene.py              cosa mostrare (priorità, ciclo di riposo, scorrimento), senza luma
+    ├── display.py            disegno con i font di luma e backend SPI/UART
+    ├── led_matrix_display.py prova a mano dell'hardware, a servizio fermo
+    ├── preview.py            matrice virtuale e Moonraker finto, solo sviluppo (--preview)
+    └── esp32/                firmware dell'ESP32-C3 per il cavo lungo (docs 08)
 ```
 
 `matrix/` sta **alla radice** e non sotto `src/`: `src/` è l'applicazione FastAPI, con la sua
 struttura router/services/models ([02](02-architettura.md#organizzazione-del-codice)), e la
-matrice non ne fa parte. Sono due eseguibili distinti che condividono solo il repository e il venv.
+matrice non ne fa parte. Sono due processi distinti che condividono il repository, il venv e i
+file sopra; l'API (`src/routers/matrix.py`) scrive soltanto quei file.
+
+`matrix/` non è un pacchetto: i moduli si importano per nome (`import scene`) e i test la
+aggiungono al path (`pythonpath` in `pyproject.toml`). `scene.py` non importa luma, così la
+logica si prova ovunque; `display.py` sì, e per i test su macOS `requirements-dev.txt` installa
+`luma.core` senza marker.
+
+### Provarla in locale
+
+Senza stampante, sul Mac, tre terminali:
+
+```bash
+./rundev.sh                                          # G2-Service in mock, porta 8000
+venv/bin/python matrix/matrix_daemon.py --preview 8765
+cd ../GingerView && ./rundev.sh --sim --service localhost:8000
+```
+
+- **http://localhost:8765** è la matrice virtuale: mostra i LED come sulla G2, manda i
+  messaggi con `run_display.sh` come Kalico, e fa da **Moonraker finto** (stato di Kalico,
+  stato della stampa, avanzamento), letto dal servizio ogni 5 s come sulla macchina.
+- **http://localhost:5173/settings/matrix** è GingerView, con la stampante simulata e la
+  matrice vera: l'interruttore e la luminosità passano da G2-Service ai file in `.devdata`.
+
+Con `--preview` il servizio usa `.devdata/run/g2-matrix` e `.devdata/etc/g2/matrix.json`, gli
+stessi che G2-Service usa in mock: per questo la matrice non ha un'implementazione mock, scrive
+solo due file e funziona uguale ovunque. `matrix/preview.py` è solo per lo sviluppo e richiede
+`requirements-dev.txt` (luma.core).
+
+### Prove a mano
+
+```bash
+sudo systemctl stop g2-matrix
+venv/bin/python matrix/led_matrix_display.py "Prova"            # SPI
+venv/bin/python matrix/led_matrix_display.py --uart /dev/serial0 --progress 47
+sudo systemctl start g2-matrix
+```
+
+Log del servizio: `journalctl -u g2-matrix -f` (scrive ogni messaggio ricevuto).
 
 ## Come lo chiama Kalico
 
@@ -128,24 +312,26 @@ l'`update_manager` si aspetta, quindi non introduce un vincolo nuovo — ma spos
 ### Perché un wrapper `.sh`
 
 `gcode_shell_command` vuole un **singolo eseguibile** a cui accoda i `PARAMS`: non ci si può
-infilare la riga `venv/bin/python led_matrix_display.py`. Il wrapper serve a quello, e a due
-cose in più:
+infilare la riga `venv/bin/python …`. Il wrapper ricompone il messaggio (Kalico lo passa spezzato
+sugli spazi, quindi `"$*"`), lo scrive in `/run/g2-matrix/message` ed esce. Esce con 0 anche se
+il servizio non è attivo: un errore diventerebbe un errore gcode dentro `START_PRINT`, e una
+matrice che non si aggiorna è meglio di una stampa che non parte.
 
-- **risolve i propri percorsi da sé**, a partire dalla posizione dello script, invece di cablare
-  `/home/pi/…` come fa la versione attuale: il repository resta spostabile e lo script provabile
-  da un checkout qualsiasi;
-- **lancia in background** (`&`), perché il processo Python resta vivo (sotto) mentre
-  `gcode_shell_command` ha un `timeout: 10` e il gcode non deve fermarsi ad aspettarlo.
+### Perché un servizio sempre attivo
 
-### Perché il processo resta vivo
+Il primo modello lanciava **un processo Python per messaggio**, che restava vivo (luma spegne il
+display quando il processo termina) e veniva chiuso dal messaggio successivo con PID file e
+`pkill`. Andava bene per un testo fisso, ma:
 
-`luma.led_matrix` **spegne il display quando il processo termina**: un programma che scrive e
-finisce lascia la matrice nera. Quindi il processo scrive il messaggio e poi dorme.
+- **l'avanzamento** richiede qualcuno che interroghi Moonraker per tutta la stampa, non solo
+  quando arriva un messaggio;
+- **lo spegnimento** da GingerView passa da G2-Service, che gira come root: avrebbe dovuto
+  uccidere e rilanciare processi di `pi`, con le stesse gare fra messaggi ravvicinati che il PID
+  file già faticava a evitare;
+- ogni messaggio costava circa un secondo di import prima di arrivare alla matrice.
 
-Ne segue il resto del meccanismo, che è già nel codice attuale e va mantenuto: un **PID file** in
-`/tmp/led_matrix_display.pid` con cui ogni nuova invocazione termina la precedente. Senza, ogni
-`LED_MESSAGE` lascerebbe indietro un processo che tiene occupato il bus SPI, e dopo dieci
-messaggi ci sarebbero dieci processi a contendersi la matrice.
+Con un solo processo che possiede la matrice spariscono PID file, `pkill` e gare. Il prezzo è
+un'unit systemd in più, installata da `install.sh` e legata a `g2-service` (sopra).
 
 ## Dipendenze e venv
 
@@ -179,7 +365,7 @@ sono due eseguibili della stessa unità di deploy, e la riga con il marker si sp
 ## Cosa aggiunge `install.sh`
 
 Ai cinque passi già elencati in [05](05-deploy-e-sviluppo.md#scriptsinstallsh) se ne aggiungono
-due, con la stessa regola di sempre — **idempotenti** e senza far fallire l'installazione su una
+quattro, con la stessa regola di sempre — **idempotenti** e senza far fallire l'installazione su una
 macchina che la matrice non ce l'ha:
 
 6. **Abilitare SPI**, con `raspi-config nonint do_spi 0` se `raspi-config` c'è (è già così
@@ -191,10 +377,15 @@ macchina che la matrice non ce l'ha:
 7. **Garantire il bit di esecuzione** su `matrix/run_display.sh` (`chmod +x`). Git lo conserva,
    ma un checkout fatto male o un `umask` strano no, e il sintomo sarebbe un
    `gcode_shell_command` che fallisce senza dire perché.
+8. **Chiudere i processi `led_matrix_display.py`** rimasti dal modello precedente, che
+   tengono occupati SPI o seriale.
+9. **Installare e abilitare `g2-matrix.service`** accanto a `g2-service` (percorso del
+   repository e utente sostituiti nel template) e riavviarlo alla fine. Un errore qui è solo
+   un avviso: senza matrice il servizio di rete deve restare su.
 
-Non serve niente per i **permessi**: lo script gira come l'utente di Kalico (`pi`), che su
-Raspberry Pi OS è già nei gruppi `spi` e `gpio` — verificato sulla macchina vera. Se non fosse
-così, il rimedio è nel modulo di G2-OS, non qui.
+Non serve niente per i **permessi**: il servizio gira come l'utente di Kalico (`pi`), che su
+Raspberry Pi OS è già nei gruppi `spi`, `gpio` e `dialout` — verificato sulla macchina vera. Se
+non fosse così, il rimedio è nel modulo di G2-OS, non qui.
 
 L'abilitazione di SPI potrebbe stare, in alternativa, nel modulo `69-G2-Service` di G2-OS
 insieme alle `DEPS`. Sta in `install.sh` perché così vale anche per le macchine già in campo, che
@@ -206,3 +397,7 @@ Sulla macchina di sviluppo esiste `~/G2-MatrixController` con un venv proprio, i
 Dopo il passaggio va **rimosso**, e `90_matrix.cfg` va aggiornato al nuovo percorso: se
 restassero tutti e due, il vecchio continuerebbe a funzionare e nasconderebbe un aggiornamento
 del nuovo che non ha mai avuto effetto.
+
+Le macchine che hanno già il modello "un processo per messaggio" passano al servizio con un
+normale aggiornamento: `install.sh` chiude il vecchio processo, installa e avvia `g2-matrix`.
+`run_display.sh` cambia comportamento ma non percorso, quindi `90_matrix.cfg` resta com'è.

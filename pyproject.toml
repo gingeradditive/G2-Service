@@ -1,6 +1,8 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+# `matrix/` è una cartella di script, non un pacchetto: i suoi moduli si importano per nome
+# come fa il servizio (`import scene`), quindi la cartella va nel path dei test.
+pythonpath = [".", "matrix"]
 
 [tool.ruff]
 line-length = 99

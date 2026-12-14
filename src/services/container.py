@@ -11,6 +11,8 @@ from src.services.health import HealthService
 from src.services.health.mock import MockHealthService
 from src.services.health.real import SystemHealthService
 from src.services.jobs import JobRegistry
+from src.services.matrix import MatrixService
+from src.services.matrix.real import FileMatrixService
 from src.services.network import NetworkService
 from src.services.network.mock import MockNetworkService
 from src.services.network.real import NmcliNetworkService
@@ -33,6 +35,7 @@ class Services:
     network: NetworkService
     timezone: TimezoneService
     usb: UsbService
+    matrix: MatrixService
     # Il registro dei job non ha un mock: è tutto in memoria, funziona identico ovunque. A
     # essere finte sono semmai le operazioni che ci girano dentro.
     jobs: JobRegistry
@@ -53,5 +56,16 @@ def build_services(settings: Settings) -> Services:
         network = NmcliNetworkService(settings)
         timezone = TimedatectlTimezoneService(settings)
         usb = FilesystemUsbService(settings)
+    # La matrice non ha un mock, come il registro dei job: scrive solo due file, e in sviluppo
+    # `Settings` li porta in `.devdata`. Così anche in locale GingerView spegne davvero la
+    # matrice virtuale di `matrix_daemon.py --preview` (docs 06 — Provarla in locale).
+    matrix = FileMatrixService(settings)
     logger.info("Implementazioni %s attive", "mock" if settings.mock else "reali")
-    return Services(health=health, network=network, timezone=timezone, usb=usb, jobs=JobRegistry())
+    return Services(
+        health=health,
+        network=network,
+        timezone=timezone,
+        usb=usb,
+        matrix=matrix,
+        jobs=JobRegistry(),
+    )

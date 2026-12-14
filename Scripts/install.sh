@@ -21,6 +21,7 @@
 set -euo pipefail
 
 SERVICE_NAME="g2-service"
+MATRIX_SERVICE_NAME="g2-matrix"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPTS_DIR="$REPO_DIR/Scripts"
 VENV_DIR="$REPO_DIR/venv"
@@ -32,6 +33,7 @@ MATRIX_DIR="$REPO_DIR/matrix"
 DESTDIR="${DESTDIR:-}"
 
 UNIT_PATH="$DESTDIR/etc/systemd/system/${SERVICE_NAME}.service"
+MATRIX_UNIT_PATH="$DESTDIR/etc/systemd/system/${MATRIX_SERVICE_NAME}.service"
 ETC_DIR="$DESTDIR/etc/g2"
 NGINX_ROOT="$DESTDIR/etc/nginx"
 NGINX_DIR="$NGINX_ROOT/g2-locations.d"
@@ -99,9 +101,10 @@ ensure_venv() {
 }
 
 setup_matrix() {
-	# La matrice LED (docs 06) non è un servizio: è uno script che Kalico invoca con
-	# `gcode_shell_command`. Le sue dipendenze Python le ha già installate ensure_venv, perché
-	# stanno in requirements.txt con i marker di piattaforma. Restano due cose di sistema.
+	# La matrice LED (docs 06) è pilotata da un servizio sempre attivo, `g2-matrix` (la sua
+	# unit la installa install_unit); Kalico le manda i messaggi con `gcode_shell_command`.
+	# Le dipendenze Python le ha già installate ensure_venv, perché stanno in requirements.txt
+	# con i marker di piattaforma. Restano le cose di sistema.
 	#
 	# Niente qui fa fallire l'installazione: la matrice c'è su tutte le G2, ma questo script
 	# gira anche su checkout fatti a mano e su macchine che stampanti non sono, e il servizio
@@ -115,6 +118,13 @@ setup_matrix() {
 	# sintomo sarebbe un gcode_shell_command che fallisce senza spiegare perché.
 	as_repo_user chmod +x "$MATRIX_DIR/run_display.sh" ||
 		warn "non sono riuscito a rendere eseguibile matrix/run_display.sh"
+
+	# Le versioni precedenti lanciavano un processo per messaggio, che restava vivo tenendo
+	# occupati SPI o seriale. Dopo l'aggiornamento il loro posto lo prende g2-matrix: quello
+	# rimasto dall'ultimo messaggio va chiuso, o i due si contenderebbero la matrice.
+	if [ -z "$DESTDIR" ]; then
+		pkill -f "matrix/led_matrix_display\.py" 2>/dev/null || true
+	fi
 
 	if [ -n "$DESTDIR" ]; then
 		info "DESTDIR impostato: non tocco la configurazione SPI del sistema vero"
@@ -144,15 +154,26 @@ install_unit() {
 	sed "s|__REPO_DIR__|$REPO_DIR|g" "$SCRIPTS_DIR/${SERVICE_NAME}.service" |
 		as_root tee "$UNIT_PATH" >/dev/null
 
+	# La matrice gira come l'utente del repository (quello di Kalico), non come root.
+	info "installo l'unit systemd in $MATRIX_UNIT_PATH"
+	sed -e "s|__REPO_DIR__|$REPO_DIR|g" -e "s|__REPO_USER__|$REPO_USER|g" \
+		"$SCRIPTS_DIR/${MATRIX_SERVICE_NAME}.service" |
+		as_root tee "$MATRIX_UNIT_PATH" >/dev/null
+
 	if systemd_running; then
 		as_root systemctl daemon-reload
 		as_root systemctl enable "$SERVICE_NAME" ||
 			fail "systemctl enable fallito: il servizio non partirebbe al boot"
+		# Non fa fallire l'installazione: senza matrice il servizio di rete deve restare su.
+		as_root systemctl enable "$MATRIX_SERVICE_NAME" ||
+			warn "systemctl enable di $MATRIX_SERVICE_NAME fallito: la matrice LED resterà spenta"
 	else
 		# Nel chroot `enable` crea comunque il symlink, ed è ciò che fa partire il servizio
 		# al primo boot vero insieme a WantedBy=multi-user.target.
 		as_root systemctl enable "$SERVICE_NAME" ||
 			warn "systemctl enable non riuscito nel chroot: da verificare al primo boot"
+		as_root systemctl enable "$MATRIX_SERVICE_NAME" ||
+			warn "systemctl enable di $MATRIX_SERVICE_NAME non riuscito nel chroot"
 	fi
 }
 
@@ -258,6 +279,11 @@ restart_service() {
 		as_root journalctl -u "$SERVICE_NAME" -n 20 --no-pager || true
 		fail "il servizio non è ripartito"
 	fi
+	# `PartOf` riavvia la matrice insieme a g2-service solo se era già attiva: al primo
+	# aggiornamento non lo è ancora, quindi la si avvia esplicitamente.
+	info "riavvio $MATRIX_SERVICE_NAME"
+	as_root systemctl restart "$MATRIX_SERVICE_NAME" ||
+		warn "$MATRIX_SERVICE_NAME non è ripartito: journalctl -u $MATRIX_SERVICE_NAME"
 }
 
 # ------------------------------------------------------------------ main

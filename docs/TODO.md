@@ -30,14 +30,18 @@ degli errori, job asincroni, selezione reale/mock) e **tutti gli endpoint di
 mock: si legge in [02](02-architettura.md#organizzazione-del-codice). Tutto ciò che segue è da
 scrivere. I codici `CORE-1`…`CORE-7`, `NET-1`…`NET-7`, `TZ-1`…`TZ-2` e `DEP-1`…`DEP-7` sono
 stati consumati, come `MTX-1`…`MTX-5`, `INT-1`…`INT-3` e `DEV-1`…`DEV-4`: i nuovi task di
-quelle aree partirebbero da `CORE-8`, `NET-8`, `TZ-3`, `DEP-8`, `MTX-6`, `INT-4` e `DEV-5`.
+quelle aree partirebbero da `CORE-8`, `NET-8`, `TZ-3`, `DEP-8`, `MTX-7`, `INT-4` e `DEV-5`.
 
 ---
 
 # Parte 1 — Implementazione corrente
 
-Completa: API, deploy, verifica su macchina reale (`INT`), matrice LED (`MTX`) e sviluppo
-locale/test/lint (`DEV`) sono tutti a posto. Si legge in [02](02-architettura.md)–[06](06-matrice-led.md).
+API, deploy, verifica su macchina reale (`INT`) e sviluppo locale/test/lint (`DEV`) sono a
+posto. Si legge in [02](02-architettura.md)–[06](06-matrice-led.md).
+
+## MTX — Matrice LED
+
+- `MTX-6` Verificare su una G2 il servizio `g2-matrix` ([06](06-matrice-led.md)): installazione da aggiornamento (vecchio processo chiuso, unit attiva), "G2 Ready"/IP a riposo, barra durante una stampa, "Paused"/"Error", spegnimento da GingerView fino al riavvio, luminosità persistente, scorrimento fluido anche via seriale (a 9600 baud un frame dura ~70 ms e l'ESP riscrive la matrice in ~170 ms), firmware ESP aggiornato — pronto
 
 ---
 
