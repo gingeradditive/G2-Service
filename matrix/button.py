@@ -40,7 +40,9 @@ DEBOUNCE = timedelta(milliseconds=30)
 SHORT_PRESS_MAX_SECONDS = 1.0
 LONG_PRESS_SECONDS = 5.0
 
-# Dopo quanto, senza tocchi, la matrice torna a quello che mostrerebbe da sola.
+# Prima il titolo (che cosa si sta per leggere), poi il valore. Passato anche quello, senza altri
+# tocchi, la matrice torna a quello che mostrerebbe da sola.
+TITLE_SECONDS = 2.0
 INFO_SECONDS = 10.0
 NETWORK_RESET_SECONDS = 5.0
 
@@ -51,6 +53,8 @@ _NO_NETWORK = text_scene("No network", tiny=True)
 
 #: Le informazioni, nell'ordine in cui le scorre la pressione breve.
 INFO_ITEMS = ("ip", "network", "serial")
+# Tutti nel font piccolo: "IP address" col normale non sta nei 64 pixel.
+INFO_TITLES = {"ip": "IP address", "network": "Network", "serial": "Serial"}
 
 # Con una stampa in corso o in pausa la pressione lunga si ignora.
 BUSY_PRINT_STATES = frozenset({"printing", "paused"})
@@ -113,10 +117,14 @@ class ButtonPanel:
                 self._reset_since = None
             if self._item is None:
                 return None
+            shown = now - self._item_since
+            if shown < TITLE_SECONDS:
+                title = text_scene(INFO_TITLES[INFO_ITEMS[self._item]], tiny=True)
+                return self._with_speed(title, settings)
             scene = self._with_speed(
                 _info_scene(INFO_ITEMS[self._item], ip, network, serial), settings
             )
-            if now - self._item_since >= self._info_seconds(scene):
+            if shown - TITLE_SECONDS >= self._info_seconds(scene):
                 self._item = None
                 return None
             return scene

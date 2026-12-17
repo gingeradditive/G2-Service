@@ -1,8 +1,8 @@
 # 09 — Pulsante (info e reset di rete)
 
 > **Stato.** Pressione breve e segnaposto del reset sono implementati (`matrix/button.py`) e
-> provati su una G2 con la matrice vera (2026-12-17). Il
-> reset di rete vero non esiste ancora (`BTN-4`).
+> provati su una G2 con la matrice vera (2026-12-17). Il reset di rete vero non esiste ancora
+> (`BTN-4`).
 
 ## A cosa serve
 
@@ -21,16 +21,21 @@ rete non va:
 | Pressione lunga | reset della rete (**per ora solo un segnaposto**) |
 | Nessun tocco per un po' | la matrice torna a quello che mostrerebbe da sola |
 
-Tempi: breve sotto 1 s, lunga da 5 s, ritorno dopo 10 s. Fra 1 e 5 s
-non succede niente: è chi ha iniziato una pressione lunga e ci ha ripensato.
+Tempi: breve sotto 1 s, lunga da 5 s. Fra 1 e 5 s non succede niente: è chi ha iniziato una pressione lunga e ci ha ripensato.
 
 ### Pressione breve: le informazioni
 
-Ogni pressione passa alla voce successiva, poi si ricomincia:
+Ogni pressione passa alla voce successiva, poi si ricomincia. Prima compare per 2 s il **titolo**,
+che dice cosa si sta per leggere, poi per 10 s il **valore**, e infine la matrice torna normale:
 
-1. **IP**;
-2. **nome della rete**: il nome del WiFi, oppure `Ethernet` se è collegato il cavo;
-3. **seriale**, da `/etc/g2/serial`.
+| Pressione | Titolo | Valore |
+|---|---|---|
+| 1ª | `IP address` | l'IP |
+| 2ª | `Network` | il nome del WiFi, oppure `Ethernet` se è collegato il cavo |
+| 3ª | `Serial` | il seriale, da `/etc/g2/serial` |
+
+- Chi preme mentre c'è il titolo passa subito al titolo successivo: si arriva alla voce che serve
+  senza aspettare.
 
 - La prima pressione mostra sempre l'IP, quella che serve più spesso.
 - Le voci ci sono tutte, anche se spente nel ciclo di riposo di GingerView: chi preme le sta

@@ -6,6 +6,7 @@ from button import (
     INFO_SECONDS,
     LONG_PRESS_SECONDS,
     NETWORK_RESET_SECONDS,
+    TITLE_SECONDS,
     ButtonPanel,
     detect_network_name,
 )
@@ -14,6 +15,7 @@ from scene import SERIAL_PLACEHOLDER, MatrixSettings, PrinterStatus, text_scene
 IP = text_scene("192.168.1.112", tiny=True)
 NETWORK = text_scene("Officina")
 SERIAL = text_scene("G2-0042-26", tiny=True)
+TITLES = [text_scene(t, tiny=True) for t in ("IP address", "Network", "Serial")]
 RESET = text_scene("WiFi setup", tiny=True)
 
 
@@ -46,34 +48,49 @@ def test_nothing_until_pressed(panel):
 def test_short_presses_cycle_through_the_info(panel):
     seen = []
     for i in range(4):
+        tap(panel, i * 5.0)
+        seen.append(scene(panel, i * 5.0 + 0.2 + TITLE_SECONDS))
+    assert seen == [IP, NETWORK, SERIAL, IP]
+
+
+def test_title_comes_before_the_value(panel):
+    tap(panel, 0.0)
+    assert scene(panel, 0.2) == TITLES[0]
+    assert scene(panel, 0.2 + TITLE_SECONDS - 0.1) == TITLES[0]
+    assert scene(panel, 0.2 + TITLE_SECONDS) == IP
+
+
+def test_pressing_during_the_title_skips_to_the_next_one(panel):
+    seen = []
+    for i in range(3):
         tap(panel, float(i))
         seen.append(scene(panel, i + 0.3))
-    assert seen == [IP, NETWORK, SERIAL, IP]
+    assert seen == TITLES
 
 
 def test_back_to_normal_after_inactivity_then_restarts_from_ip(panel):
     tap(panel, 0.0)
     tap(panel, 5.0)
-    assert scene(panel, 5.2 + INFO_SECONDS - 0.1) == NETWORK
-    assert scene(panel, 5.2 + INFO_SECONDS) is None
+    assert scene(panel, 5.2 + TITLE_SECONDS + INFO_SECONDS - 0.1) == NETWORK
+    assert scene(panel, 5.2 + TITLE_SECONDS + INFO_SECONDS) is None
     tap(panel, 30.0)
-    assert scene(panel, 30.3) == IP
+    assert scene(panel, 30.3) == TITLES[0]
 
 
 def test_long_name_stays_until_read(panel):
     name = "x" * 48  # 192 px: 128 da scorrere a 10 px/s, più le due pause
     tap(panel, 0.0)
     tap(panel, 1.0)
-    assert scene(panel, 1.2 + 16.7, network=name).text == name
-    assert scene(panel, 1.2 + 16.9, network=name) is None
+    assert scene(panel, 1.2 + TITLE_SECONDS + 16.7, network=name).text == name
+    assert scene(panel, 1.2 + TITLE_SECONDS + 16.9, network=name) is None
 
 
 def test_missing_data(panel):
     missing = {"ip": None, "network": None, "serial": None}
     seen = []
     for i in range(3):
-        tap(panel, float(i))
-        seen.append(scene(panel, i + 0.3, **missing).text)
+        tap(panel, i * 5.0)
+        seen.append(scene(panel, i * 5.0 + 0.2 + TITLE_SECONDS, **missing).text)
     assert seen == ["No network", "No network", SERIAL_PLACEHOLDER]
 
 
@@ -96,7 +113,7 @@ def test_medium_press_does_nothing(panel):
 def test_while_printing_info_works_and_reset_is_ignored(panel, state):
     printer = PrinterStatus("ready", state, 0.5)
     tap(panel, 0.0)
-    assert scene(panel, 0.3, printer=printer) == IP
+    assert scene(panel, 0.2 + TITLE_SECONDS, printer=printer) == IP
     panel.press(20.0)
     assert scene(panel, 26.0, printer=printer) is None
     # Se la stampa finisce mentre si tiene premuto, il gesto resta consumato.
