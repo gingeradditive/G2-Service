@@ -21,7 +21,7 @@ import termios
 
 from luma.core.legacy import text, textsize
 from luma.core.legacy.font import CP437_FONT, TINY_FONT, proportional
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 from scene import Scene, scroll_offset
 
 HEIGHT = 8
@@ -45,8 +45,9 @@ UART_HEADER = b"\xa5\x5a"
 # perché un IP con le cifre tutte larghe uguali si legge meglio.
 _NORMAL_FONT = proportional(CP437_FONT)
 
-# Avanzamento: la percentuale occupa sempre lo spazio di "100%", la barra il resto.
-_PERCENT_SLOT = "100%"
+# Avanzamento: il numero occupa sempre lo spazio di due cifre (il 100% non esiste, vedi
+# `PrinterStatus.percent`), la barra il resto.
+_PERCENT_SLOT = "99%"
 _PERCENT_GAP = 2
 
 
@@ -85,18 +86,18 @@ def render_text(width: int, message: str, *, tiny: bool = False, offset: int = 0
 
 
 def render_progress(width: int, percent: int) -> Image.Image:
-    """`47%` a sinistra e una barra che si riempie sul resto della matrice."""
+    """Una barra che si riempie e, alla sua destra, `47%`."""
     image = Image.new("1", (width, HEIGHT))
     draw = ImageDraw.Draw(image)
     label = f"{percent}%"
     slot = textsize(_PERCENT_SLOT, font=_NORMAL_FONT)[0]
     label_w = textsize(label, font=_NORMAL_FONT)[0]
-    # Allineata a destra nel suo spazio: quando passa da 9% a 10% la barra non si sposta.
-    text(draw, (slot - label_w, 0), label, fill="white", font=_NORMAL_FONT)
+    # Allineata a destra: la barra non si sposta quando si passa da 9% a 10%.
+    text(draw, (width - label_w, 0), label, fill="white", font=_NORMAL_FONT)
 
-    left = slot + _PERCENT_GAP
-    if width - 1 - left >= 4:  # su una matrice troppo corta resta solo la percentuale
-        _draw_bar(draw, left, width - 1, percent)
+    right = width - slot - _PERCENT_GAP - 1
+    if right >= 4:  # su una matrice troppo corta resta solo la percentuale
+        _draw_bar(draw, 0, right, percent)
     return image
 
 
@@ -126,7 +127,8 @@ def render_scene(width: int, scene: Scene, elapsed: float = 0.0) -> Image.Image:
         offset = scroll_offset(
             text_width(scene.text, tiny=scene.tiny), width, elapsed, scene.scroll_px
         )
-        return render_text(width, scene.text, tiny=scene.tiny, offset=offset)
+        image = render_text(width, scene.text, tiny=scene.tiny, offset=offset)
+        return ImageChops.invert(image) if scene.inverted else image
     return Image.new("1", (width, HEIGHT))
 
 

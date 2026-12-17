@@ -28,7 +28,7 @@ RuntimeDirectoryPreserve=yes
 # Opzioni della singola macchina, fuori dal repository e dalla config Kalico (docs 06):
 #   MATRIX_ARGS="--uart /dev/serial0"   backend seriale con ESP32 (docs 08)
 #   MATRIX_PROGRESS_MESSAGE=Printing    messaggio sostituito dalla barra di avanzamento
-#   MATRIX_IDLE_MESSAGE=G2              messaggio sostituito da "G2 Ready" alternato all'IP
+#   MATRIX_IDLE_MESSAGE=G2,G2 Ready     messaggi sostituiti da "G2 Ready" alternato all'IP
 # `$MATRIX_ARGS` senza graffe: systemd lo divide sugli spazi nelle singole opzioni.
 EnvironmentFile=-/etc/g2/matrix.env
 ExecStart=__REPO_DIR__/venv/bin/python __REPO_DIR__/matrix/matrix_daemon.py $MATRIX_ARGS
