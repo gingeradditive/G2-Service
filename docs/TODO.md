@@ -20,6 +20,7 @@ l'area indica l'argomento, non lo stato, così un task che si sblocca mantiene i
 - `DEV` — sviluppo locale, mock, test
 - `INT` — verifica su hardware reale e con GingerView
 - `MTX` — matrice LED
+- `BTN` — pulsante (info e reset di rete)
 - `FAC` — seriale di fabbrica *(parte 2)*
 - `CFG` — configurazioni da G2-Printers *(parte 2)*
 - `AP` — onboarding di rete via Access Point *(parte 2)*
@@ -42,6 +43,11 @@ posto. Si legge in [02](02-architettura.md)–[06](06-matrice-led.md).
 ## MTX — Matrice LED
 
 - `MTX-6` Verificare su una G2 il servizio `g2-matrix` ([06](06-matrice-led.md)): installazione da aggiornamento (vecchio processo chiuso, unit attiva), "G2 Ready"/IP a riposo, barra durante una stampa, "Paused"/"Error", spegnimento da GingerView fino al riavvio, luminosità persistente, scorrimento fluido anche via seriale (a 9600 baud un frame dura ~70 ms e l'ESP riscrive la matrice in ~170 ms), firmware ESP aggiornato — pronto
+
+## BTN — Pulsante
+
+- `BTN-1` Verificare con `Scripts/test_button.py --debounce 0` ([09](09-pulsante-reset.md#provare-il-pulsante)) che a motori in movimento non compaiano eventi falsi — pronto
+- `BTN-4` Reset di rete vero, con apertura dell'Access Point — dipende da `AP-2`
 
 ---
 

@@ -7,7 +7,8 @@ Gira sempre, avviato da `g2-matrix.service`. Ascolta tre fonti e decide cosa mos
 - `<run>/off` — se esiste, la matrice resta spenta. Lo crea G2-Service da GingerView; sta in
   `/run`, che è in RAM, quindi sparisce da solo a ogni riavvio e la matrice torna accesa;
 - `/etc/g2/matrix.json` — impostazioni persistenti (luminosità), scritte da G2-Service;
-- Moonraker, interrogato ogni pochi secondi per avanzamento, pausa ed errori.
+- Moonraker, interrogato ogni pochi secondi per avanzamento, pausa ed errori;
+- il pulsante su GPIO4 (`button.py`, docs 09), che mostra IP, rete e seriale.
 
 Niente di tutto questo passa dalla configurazione Kalico: G2-Configs viene sovrascritta dagli
 aggiornamenti, `90_matrix.cfg` resta identico.
@@ -32,6 +33,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
+from button import ButtonPanel, GpioButton, detect_network_name
 from scene import (
     MatrixConfig,
     MatrixSettings,
@@ -203,11 +205,16 @@ class PrinterPoller(threading.Thread):
         self._lock = threading.Lock()
         self._printer: PrinterStatus | None = None
         self._ip: str | None = None
+        self._network: str | None = None
         self._stop = threading.Event()
 
     def snapshot(self) -> tuple[PrinterStatus | None, str | None]:
         with self._lock:
             return self._printer, self._ip
+
+    def network(self) -> str | None:
+        with self._lock:
+            return self._network
 
     def stop(self) -> None:
         self._stop.set()
@@ -228,11 +235,13 @@ class PrinterPoller(threading.Thread):
             if refresh_ip:
                 # Senza rete resta `None` e la matrice mostra solo "G2 Ready".
                 ip = detect_ip()
+                network = detect_network_name()
                 next_ip = time.monotonic() + IP_REFRESH_SECONDS
             with self._lock:
                 self._printer = printer
                 if refresh_ip:
                     self._ip = ip
+                    self._network = network
             self._stop.wait(MOONRAKER_POLL_SECONDS)
 
 
@@ -255,6 +264,8 @@ class MatrixDaemon:
         render: Callable[[int, Scene, float], object],
         is_scrolling: Callable[[int, Scene], bool],
         publish: Callable[[object, int], None] | None = None,
+        button: ButtonPanel | None = None,
+        network_name: Callable[[], str | None] = lambda: None,
     ) -> None:
         self.backend = backend
         self.selector = selector
@@ -263,6 +274,8 @@ class MatrixDaemon:
         self._render = render
         self._is_scrolling = is_scrolling
         self._publish = publish
+        self._button = button
+        self._network_name = network_name
         self._scene: Scene | None = None
         self._scene_since = 0.0
         self._last_frame: tuple[bytes, int] | None = None
@@ -287,6 +300,19 @@ class MatrixDaemon:
             serial=state.serial,
             message_age=state.message_age,
         )
+        if self._button is not None:
+            # Chi preme il pulsante sta chiedendo quell'informazione: per qualche secondo passa
+            # davanti a tutto, tranne alla matrice spenta da GingerView.
+            requested = self._button.scene(
+                now,
+                enabled=state.enabled,
+                settings=state.settings,
+                printer=printer,
+                ip=ip,
+                network=self._network_name(),
+                serial=state.serial,
+            )
+            scene = requested or scene
         if scene != self._scene:
             # Debug: a riposo cambia a ogni voce del ciclo, a livello info riempirebbe il journal.
             logger.debug("Scena: %s", scene)
@@ -375,6 +401,17 @@ def main(argv: list[str] | None = None) -> int:
         backend = build_backend(args)
     poller = PrinterPoller(config.moonraker_url)
     poller.start()
+
+    # Sveglia il ciclo prima della fine dell'attesa: per un pulsante premuto o per uscire.
+    wake = threading.Event()
+    button = ButtonPanel(
+        text_width=lambda scene: display.text_width(scene.text, tiny=scene.tiny),
+        matrix_width=backend.width,
+    )
+    if preview:
+        backend.connect_button(button, wake.set)
+    else:
+        GpioButton(button, wake.set).start()
     daemon = MatrixDaemon(
         backend=backend,
         selector=SceneSelector(config),
@@ -383,11 +420,18 @@ def main(argv: list[str] | None = None) -> int:
         render=display.render_scene,
         is_scrolling=display.is_scrolling,
         publish=lambda image, level: write_frame(run_dir, image, level),
+        button=button,
+        network_name=poller.network,
     )
 
     stopping = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stopping.set())
-    signal.signal(signal.SIGINT, lambda *_: stopping.set())
+
+    def stop(*_args) -> None:
+        stopping.set()
+        wake.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
     logger.info("Avviato: run=%s, impostazioni=%s, %s", run_dir, settings_file, config)
     while not stopping.is_set():
         started = time.monotonic()
@@ -398,7 +442,8 @@ def main(argv: list[str] | None = None) -> int:
             logger.warning("Scrittura sulla matrice non riuscita: %s", exc)
             delay = 1.0
         # L'attesa comprende il tempo già speso a disegnare e spedire il frame.
-        stopping.wait(max(0.0, started + delay - time.monotonic()))
+        wake.wait(max(0.0, started + delay - time.monotonic()))
+        wake.clear()
     poller.stop()
     return 0
 

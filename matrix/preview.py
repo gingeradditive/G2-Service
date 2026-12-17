@@ -6,7 +6,8 @@ pagina su http://localhost:8765 che:
 - disegna la matrice 64×8 com'è adesso, luminosità compresa;
 - fa da **Moonraker finto**: stato di Kalico, stato della stampa e avanzamento si scelgono
   dalla pagina, e il servizio li legge da `/printer/objects/query` come farebbe sulla G2;
-- manda i messaggi con `run_display.sh`, lo stesso comando che usa Kalico per `LED_MESSAGE`.
+- manda i messaggi con `run_display.sh`, lo stesso comando che usa Kalico per `LED_MESSAGE`;
+- ha il pulsante della stampante (docs 09), da premere o tenere premuto.
 
 Solo per lo sviluppo: sulla macchina non viene mai avviato.
 """
@@ -16,8 +17,12 @@ from __future__ import annotations
 import json
 import subprocess
 import threading
+import time
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from button import ButtonPanel
 
 RUN_DISPLAY = Path(__file__).resolve().parent / "run_display.sh"
 
@@ -36,8 +41,19 @@ class PreviewBackend:
         # Moonraker finto: quello che risponderebbe la stampante.
         # `hours` è la durata stimata del file: da lì tempo trascorso e stima dello slicer.
         self.printer = {"klippy": "ready", "print": "standby", "progress": 0.0, "hours": 6.0}
+        self._button: ButtonPanel | None = None
+        self._on_button: Callable[[], None] = lambda: None
         server = ThreadingHTTPServer(("127.0.0.1", port), _handler(self))
         threading.Thread(target=server.serve_forever, name="preview", daemon=True).start()
+
+    def connect_button(self, panel: ButtonPanel, on_change: Callable[[], None]) -> None:
+        self._button, self._on_button = panel, on_change
+
+    def press_button(self, pressed: bool) -> None:
+        if self._button is None:
+            return
+        (self._button.press if pressed else self._button.release)(time.monotonic())
+        self._on_button()
 
     def show(self, image, level: int) -> None:
         pixels = image.load()
@@ -147,6 +163,9 @@ def _handler(backend: PreviewBackend) -> type[BaseHTTPRequestHandler]:
             elif self.path == "/api/printer":
                 backend.set_printer(body)
                 self._json({"ok": True})
+            elif self.path == "/api/button":
+                backend.press_button(bool(body.get("pressed")))
+                self._json({"ok": True})
             else:
                 self._json({"error": "bad request"}, 400)
 
@@ -205,6 +224,12 @@ PAGE = """<!doctype html>
   </section>
 
   <section>
+    <h2>Pulsante (GPIO4)</h2>
+    <div class="row"><button id="button">Premi o tieni premuto</button></div>
+    <p class="hint">Breve: IP, rete, seriale. 5 s: reset di rete (segnaposto).</p>
+  </section>
+
+  <section>
     <h2>Moonraker finto</h2>
     <div class="row">
       <label>Kalico <select id="klippy">
@@ -242,6 +267,15 @@ for (const text of ['G2', 'Starting', 'Printing', 'Finish', 'Cancel']) {
 $('send').onclick = () =>
   $('custom').value.trim() && post('/api/message', { text: $('custom').value });
 $('custom').onkeydown = (e) => e.key === 'Enter' && $('send').onclick();
+let held = false;
+const setButton = (pressed) => {
+  if (pressed === held) return;
+  held = pressed;
+  post('/api/button', { pressed });
+};
+$('button').onpointerdown = () => setButton(true);
+window.addEventListener('pointerup', () => setButton(false));
+window.addEventListener('pointercancel', () => setButton(false));
 const sendPrinter = () => post('/api/printer', {
   klippy: $('klippy').value, print: $('print').value, progress: $('progress').value / 100,
   hours: parseFloat($('hours').value.replace(',', '.')) || 6 });
