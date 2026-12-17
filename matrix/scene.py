@@ -22,7 +22,9 @@ SERIAL_PLACEHOLDER = "G2-0001-26"
 KLIPPY_ERROR_STATES = frozenset({"shutdown", "error"})
 
 # Scorrimento dei testi più larghi della matrice: fermo all'inizio, scorre, fermo alla fine.
-SCROLL_SPEEDS = {"slow": 6.0, "normal": 10.0, "fast": 16.0}  # pixel al secondo
+# Pixel al secondo. A 9600 baud un frame dura circa 72 ms: oltre i 13 px/s non ne passa più uno
+# per pixel, e il testo avanzerebbe a salti.
+SCROLL_SPEEDS = {"slow": 6.0, "normal": 10.0, "fast": 12.5}
 SCROLL_PX_PER_SECOND = SCROLL_SPEEDS["normal"]
 SCROLL_PAUSE_SECONDS = 2.0
 
@@ -137,12 +139,18 @@ def _parse_idle_items(raw: object) -> tuple[IdleItem, ...]:
     return tuple(items)
 
 
+def _message_list(value: str | None) -> tuple[str, ...]:
+    return tuple(m.strip() for m in (value or "").split(",") if m.strip())
+
+
 @dataclass(frozen=True)
 class MatrixConfig:
     """Opzioni della singola macchina, da `/etc/g2/matrix.env` (mai dalla config Kalico)."""
 
     progress_message: str = "Printing"
-    idle_message: str = "G2"
+    # Il messaggio di avvio (STARTUP_GCODE): fa partire il ciclo di riposo. Le G2-Configs in giro
+    # ne mandano due versioni diverse, e vanno riconosciute entrambe.
+    idle_messages: tuple[str, ...] = ("G2", READY_TEXT)
     # I messaggi di fine stampa (END_PRINT, CANCEL_PRINT): dopo questi valgono le scelte
     # "dopo la stampa" (durata, ritorno al ciclo di riposo).
     finish_messages: tuple[str, ...] = ("Finish", "Cancel")
@@ -154,12 +162,9 @@ class MatrixConfig:
         default = cls()
         return cls(
             progress_message=environ.get("MATRIX_PROGRESS_MESSAGE") or default.progress_message,
-            idle_message=environ.get("MATRIX_IDLE_MESSAGE") or default.idle_message,
-            finish_messages=tuple(
-                m.strip()
-                for m in (environ.get("MATRIX_FINISH_MESSAGES") or "").split(",")
-                if m.strip()
-            )
+            idle_messages=_message_list(environ.get("MATRIX_IDLE_MESSAGE"))
+            or default.idle_messages,
+            finish_messages=_message_list(environ.get("MATRIX_FINISH_MESSAGES"))
             or default.finish_messages,
             moonraker_url=(environ.get("MATRIX_MOONRAKER_URL") or default.moonraker_url).rstrip(
                 "/"
@@ -183,8 +188,9 @@ class PrinterStatus:
 
     @property
     def percent(self) -> int:
-        # Stesso arrotondamento di GingerView (`Math.round`), così i due numeri coincidono.
-        return int(min(max(self.progress, 0.0), 1.0) * 100 + 0.5)
+        # Stesso arrotondamento di GingerView (`Math.round`), così i due numeri coincidono. Si
+        # ferma a 99: una stampa in corso non è mai al 100%, quando finisce arriva "Finish".
+        return min(99, int(min(max(self.progress, 0.0), 1.0) * 100 + 0.5))
 
     @property
     def remaining_seconds(self) -> float | None:
@@ -231,6 +237,8 @@ class Scene:
     percent: int = 0
     # Velocità dello scorrimento, per i testi più larghi della matrice.
     scroll_px: float = SCROLL_PX_PER_SECOND
+    # In negativo: sfondo acceso e scritta spenta, per ciò che si deve notare da lontano.
+    inverted: bool = False
 
 
 BLANK = Scene("blank")
@@ -238,6 +246,9 @@ BLANK = Scene("blank")
 
 def text_scene(text: str, *, tiny: bool = False) -> Scene:
     return Scene("text", text=text, tiny=tiny) if text else BLANK
+
+
+ERROR_SCENE = Scene("text", text=ERROR_TEXT, inverted=True)
 
 
 def print_scene(display: str, printer: PrinterStatus, fallback: str) -> Scene:
@@ -310,7 +321,7 @@ class SceneSelector:
             and message_age is not None
             and message_age >= settings.return_to_idle_minutes * 60
         )
-        idle = message == self.config.idle_message or back_to_idle
+        idle = message in self.config.idle_messages or back_to_idle
         if not idle:
             self._idle_since = None
 
@@ -319,7 +330,7 @@ class SceneSelector:
             return BLANK
         if printer is not None:
             if printer.klippy_state in KLIPPY_ERROR_STATES or printer.print_state == "error":
-                return text_scene(ERROR_TEXT)
+                return ERROR_SCENE
             if printer.print_state == "paused":
                 return text_scene(PAUSED_TEXT)
             if message == self.config.progress_message and printer.print_state == "printing":

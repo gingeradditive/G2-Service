@@ -101,23 +101,23 @@ aggiornamenti: `90_matrix.cfg` e le chiamate `LED_MESSAGE` nelle macro restano q
 In ordine di priorità, vince la prima che vale (`matrix/scene.py`):
 
 1. **spenta da GingerView** → matrice vuota, qualunque cosa succeda;
-2. **"Error"** se Kalico è in `shutdown`/`error` o la stampa è in errore;
+2. **"Error"**, in negativo (sfondo acceso, scritta spenta) perché si noti, se Kalico è in `shutdown`/`error` o la stampa è in errore;
 3. **"Paused"** se la stampa è in pausa;
 4. **la stampa** al posto del messaggio `Printing`, se la stampa è in corso, come scelto in
    GingerView (`printDisplay`):
    - `text` — la scritta `Printing`;
    - `percent` — `47%`;
    - `bar` — una barra su tutta la larghezza;
-   - `percentBar` (default) — `47%` e la barra;
+   - `percentBar` (default) — la barra e, alla sua destra, `47%`;
    - `elapsed` — tempo trascorso, `3h 12m`;
    - `remaining` — tempo rimanente, `-2h 48m` (il meno lo distingue dal trascorso in 64 px).
 
    Numeri identici a GingerView: percentuale da `virtual_sdcard.progress` con lo stesso
-   arrotondamento, trascorso da `print_stats.print_duration`, rimanente come
+   arrotondamento (ma mai oltre 99%: a fine stampa si passa a Finish), trascorso da `print_stats.print_duration`, rimanente come
    `DashboardPrintJobPanel` (dal ritmo reale appena l'avanzamento supera lo 0,1%, prima dalla
    stima dello slicer nei metadati del file; se non c'è nessuna delle due, `Printing`). I tempi
    sono al minuto;
-5. **il ciclo di riposo** al posto del messaggio di avvio `G2` (e dopo Finish/Cancel, se è
+5. **il ciclo di riposo** al posto del messaggio di avvio `G2` o `G2 Ready` (e dopo Finish/Cancel, se è
    scaduto il tempo scelto in `returnToIdleMinutes`): le voci scelte in GingerView
    (`idleItems`), ognuna per i suoi secondi, nell'ordine dell'elenco. Default: "G2 Ready" 12 s,
    IP 3 s, seriale spento (5 s), testo personalizzato spento (5 s).
@@ -146,7 +146,7 @@ matrice mostra i messaggi come se Moonraker non ci fosse.
 
 I testi più larghi della matrice **scorrono**: fermi 2 s all'inizio, scorrono finché la fine
 arriva al bordo, fermi 2 s, da capo. La velocità si sceglie in GingerView (`scrollSpeed`:
-`slow` 6, `normal` 10, `fast` 16 px/s). Quelli che ci stanno restano centrati e fermi.
+`slow` 6, `normal` 10, `fast` 12,5 px/s: di più non passa a 9600 baud). Quelli che ci stanno restano centrati e fermi.
 
 Il frame si manda quando cambia e comunque ogni 5 s: un reset dell'ESP o un frame perso si
 sistemano da soli.
@@ -205,7 +205,7 @@ In **`/etc/g2/matrix.env`**, fuori dal repository e dalla config Kalico, letto d
 |---|---|---|
 | `MATRIX_ARGS` | — | opzioni del programma, es. `--uart /dev/serial0` (docs 08), `--cascaded`, `--brightness`, `--spi-speed` |
 | `MATRIX_PROGRESS_MESSAGE` | `Printing` | messaggio sostituito dall'avanzamento |
-| `MATRIX_IDLE_MESSAGE` | `G2` | messaggio sostituito dal ciclo di riposo |
+| `MATRIX_IDLE_MESSAGE` | `G2,G2 Ready` | messaggi di avvio sostituiti dal ciclo di riposo |
 | `MATRIX_FINISH_MESSAGES` | `Finish,Cancel` | messaggi di fine stampa, per le scelte "dopo la stampa" |
 | `MATRIX_MOONRAKER_URL` | `http://127.0.0.1:7125` | dove interrogare Moonraker |
 

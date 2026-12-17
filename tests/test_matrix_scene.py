@@ -3,6 +3,7 @@
 import pytest
 from scene import (
     BLANK,
+    ERROR_SCENE,
     READY_TEXT,
     IdleItem,
     MatrixConfig,
@@ -53,14 +54,14 @@ def test_progress_message_is_configurable():
 @pytest.mark.parametrize(
     ("printer", "expected"),
     [
-        (PrinterStatus("shutdown", "printing", 0.5), "Error"),
-        (PrinterStatus("error", "standby", 0.0), "Error"),
-        (PrinterStatus("ready", "error", 0.2), "Error"),
-        (PrinterStatus("ready", "paused", 0.2), "Paused"),
+        (PrinterStatus("shutdown", "printing", 0.5), ERROR_SCENE),
+        (PrinterStatus("error", "standby", 0.0), ERROR_SCENE),
+        (PrinterStatus("ready", "error", 0.2), ERROR_SCENE),
+        (PrinterStatus("ready", "paused", 0.2), text_scene("Paused")),
     ],
 )
 def test_automatic_states_win_over_messages(printer, expected):
-    assert choose(message="Printing", printer=printer) == text_scene(expected)
+    assert choose(message="Printing", printer=printer) == expected
 
 
 def test_idle_cycle_ready_12s_then_ip_3s():
@@ -72,6 +73,16 @@ def test_idle_cycle_ready_12s_then_ip_3s():
     assert seen[12] == text_scene(ip, tiny=True)
     assert seen[14.9] == text_scene(ip, tiny=True)
     assert choose(selector, now=115.0, message="G2", ip=ip) == text_scene(READY_TEXT)
+
+
+def test_idle_cycle_starts_from_both_startup_messages():
+    # Alcune G2-Configs mandano "G2 Ready" all'avvio invece di "G2".
+    for message in ("G2", "G2 Ready"):
+        selector = SceneSelector()
+        choose(selector, now=0.0, message=message, ip="10.0.0.2")
+        assert choose(selector, now=13.0, message=message, ip="10.0.0.2") == text_scene(
+            "10.0.0.2", tiny=True
+        )
 
 
 def test_idle_cycle_restarts_from_ready_after_another_message():
@@ -98,7 +109,7 @@ def test_parse_printer_status_and_rounding():
     }
     status = parse_printer_status(payload)
     assert status == PrinterStatus("ready", "printing", 0.995)
-    assert status.percent == 100  # come Math.round di GingerView
+    assert status.percent == 99  # il 100% non esiste: si passa a Finish
     assert parse_printer_status({}).percent == 0
 
 
@@ -107,7 +118,7 @@ def test_config_from_env():
         {"MATRIX_IDLE_MESSAGE": "Ciao", "MATRIX_MOONRAKER_URL": "http://h:1/"}
     )
     assert config == MatrixConfig(
-        progress_message="Printing", idle_message="Ciao", moonraker_url="http://h:1"
+        progress_message="Printing", idle_messages=("Ciao",), moonraker_url="http://h:1"
     )
     assert config.finish_messages == ("Finish", "Cancel")
 
@@ -266,7 +277,7 @@ def test_return_to_idle_after_minutes():
 
 def test_scroll_speed_goes_into_text_scenes():
     fast = choose(message="Finish", settings=settings(scroll_speed="fast"))
-    assert fast.scroll_px == 16.0
+    assert fast.scroll_px == 12.5
     assert choose(message="Printing", printer=PRINTING).scroll_px == 10.0
 
 

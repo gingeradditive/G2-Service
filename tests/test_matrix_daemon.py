@@ -9,14 +9,13 @@ pytest.importorskip("luma.core", reason="rendering della matrice: serve luma.cor
 import display  # noqa: E402
 from matrix_daemon import (  # noqa: E402
     RESEND_SECONDS,
-    SCROLL_TICK_SECONDS,
     STATIC_TICK_SECONDS,
     LocalState,
     MatrixDaemon,
     read_local_state,
     write_frame,
 )
-from scene import MatrixSettings, PrinterStatus, Scene, SceneSelector  # noqa: E402
+from scene import ERROR_SCENE, MatrixSettings, PrinterStatus, Scene, SceneSelector  # noqa: E402
 
 WIDTH = 64
 
@@ -88,9 +87,25 @@ def test_progress_bar_grows():
 def test_long_text_scrolls_fast_tick():
     state = {"local": LocalState(True, "Stampa del prototipo", MatrixSettings(brightness=1))}
     daemon, backend = make_daemon(state)
-    assert daemon.step(0.0) == SCROLL_TICK_SECONDS
+    assert daemon.step(0.0) == pytest.approx(0.102)
     daemon.step(3.0)
     assert backend.frames[0][0].tobytes() != backend.frames[-1][0].tobytes()
+
+
+@pytest.mark.parametrize("speed", ["slow", "normal", "fast"])
+def test_scroll_advances_one_pixel_per_frame(speed):
+    text = "Stampa del prototipo"
+    state = {"local": LocalState(True, text, MatrixSettings(scroll_speed=speed))}
+    daemon, backend = make_daemon(state)
+    now = 1234.5
+    while now < 1234.5 + 5.0:
+        now += daemon.step(now) + 0.001  # il sistema sveglia sempre con un filo di ritardo
+    sent = [image.tobytes() for image, _ in backend.frames]
+    expected = [
+        display.render_text(WIDTH, text, offset=offset).tobytes() for offset in range(len(sent))
+    ]
+    assert len(sent) > 15
+    assert sent == expected
 
 
 def test_ip_fits_the_matrix_with_tiny_font():
@@ -127,8 +142,12 @@ def test_full_width_bar():
     half = display.render_bar(WIDTH, 50)
     full = display.render_bar(WIDTH, 100)
     assert lit(full) > lit(half) > lit(display.render_bar(WIDTH, 0))
-    # La barra da sola usa tutta la larghezza, quella con la percentuale no.
-    assert half.getpixel((0, 3)) and not display.render_progress(WIDTH, 50).getpixel((0, 3))
+    # La barra da sola usa tutta la larghezza; con la percentuale sta a sinistra del numero e
+    # non si sposta al variare delle cifre.
+    assert all(half.getpixel((x, 1)) for x in range(WIDTH))
+    for percent in (5, 47, 99):
+        row = [display.render_progress(WIDTH, percent).getpixel((x, 6)) for x in range(WIDTH)]
+        assert all(row[:40]) and not any(row[40:42])
 
 
 def test_serial_and_times_fit_the_matrix():
@@ -144,9 +163,15 @@ def test_any_character_renders_without_crashing():
     assert display.to_font_charset("più") == "pi\x97"
 
 
+def test_error_is_drawn_in_negative():
+    error = display.render_scene(WIDTH, ERROR_SCENE)
+    assert lit(error) == WIDTH * 8 - lit(display.render_text(WIDTH, "Error"))
+    assert error.getpixel((0, 0)) and error.getpixel((WIDTH - 1, 7))
+
+
 def test_scroll_speed_changes_offset():
     slow = Scene("text", text="Messaggio lungo che scorre", scroll_px=6.0)
-    fast = Scene("text", text="Messaggio lungo che scorre", scroll_px=16.0)
+    fast = Scene("text", text="Messaggio lungo che scorre", scroll_px=12.5)
     a = display.render_scene(WIDTH, slow, 3.0).tobytes()
     b = display.render_scene(WIDTH, fast, 3.0).tobytes()
     assert a != b

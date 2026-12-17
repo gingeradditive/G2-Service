@@ -58,7 +58,8 @@ DEFAULT_LEVEL = 1
 # Ogni quanto si rileggono i file e si ridisegna. Con meno di 10 messaggi al minuto mezzo
 # secondo di ritardo non si nota; mentre un testo scorre si va più veloci.
 STATIC_TICK_SECONDS = 0.5
-SCROLL_TICK_SECONDS = 0.1
+# Margine dopo l'istante in cui il testo avanza di un pixel, per non svegliarsi appena prima.
+SCROLL_MARGIN_SECONDS = 0.002
 
 # Il frame si rimanda anche se non è cambiato: un reset dell'ESP o un frame perso dai disturbi
 # si sistemano da soli entro questo tempo.
@@ -269,7 +270,7 @@ class MatrixDaemon:
         self._last_message: str | None = None
 
     def step(self, now: float) -> float:
-        """Esegue un giro e restituisce quanti secondi aspettare prima del prossimo."""
+        """Esegue un giro e restituisce fra quanti secondi, contati da `now`, fare il prossimo."""
         state = self._read_state()
         printer, ip = self._printer_snapshot()
         if state.message != self._last_message:
@@ -302,7 +303,10 @@ class MatrixDaemon:
             self._last_sent = now
 
         if self._is_scrolling(self.backend.width, scene):
-            return SCROLL_TICK_SECONDS
+            # Un giro per pixel, agganciato al momento in cui il testo avanza: i passi restano
+            # tutti uguali anche se l'invio dura quasi quanto l'intervallo.
+            period = 1 / scene.scroll_px
+            return period - (now - self._scene_since) % period + SCROLL_MARGIN_SECONDS
         return STATIC_TICK_SECONDS
 
 
@@ -386,13 +390,15 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
     logger.info("Avviato: run=%s, impostazioni=%s, %s", run_dir, settings_file, config)
     while not stopping.is_set():
+        started = time.monotonic()
         try:
-            delay = daemon.step(time.monotonic())
+            delay = daemon.step(started)
         except OSError as exc:
             # La seriale o lo SPI possono sparire per un momento: si riprova, non si esce.
             logger.warning("Scrittura sulla matrice non riuscita: %s", exc)
             delay = 1.0
-        stopping.wait(delay)
+        # L'attesa comprende il tempo già speso a disegnare e spedire il frame.
+        stopping.wait(max(0.0, started + delay - time.monotonic()))
     poller.stop()
     return 0
 

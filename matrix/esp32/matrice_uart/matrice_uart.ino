@@ -14,7 +14,7 @@
 //     disturbo che sporca i registri dei MAX7219 sparisce da solo;
 //   - l'ultimo frame valido è salvato in flash e rimostrato dopo un riavvio. Si scrive solo un
 //     frame rimasto uguale per STABILE_MS e diverso da quello già salvato: il Raspberry ripete
-//     lo stesso frame ogni 5 secondi, e mentre un testo scorre ne manda uno nuovo ogni 100 ms,
+//     lo stesso frame ogni 5 secondi, e mentre un testo scorre ne manda uno nuovo a ogni pixel,
 //     che salvato a ogni passo consumerebbe la flash in poche settimane.
 
 #include <Preferences.h>
@@ -24,7 +24,9 @@ const uint8_t MAX_MODULI = 16;
 const uint32_t REFRESH_MS = 1000;
 const uint32_t STABILE_MS = 10000;  // un frame va in flash solo dopo 10 s senza cambiare
 const uint32_t TIMEOUT_BYTE_MS = 100;  // pausa oltre la quale un frame a metà si butta
-const uint16_t MEZZO_CLOCK_US = 50;    // circa 10 kHz: i fili sono corti, la velocità non conta
+// Circa 250 kHz: una riga passa in mezzo millisecondo. Più lento non va bene: a 10 kHz fra la
+// prima e l'ultima riga passavano 100 ms, e un testo che scorre si vedeva inclinato.
+const uint16_t MEZZO_CLOCK_US = 2;
 
 Preferences flash;
 
