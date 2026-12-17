@@ -100,7 +100,8 @@ aggiornamenti: `90_matrix.cfg` e le chiamate `LED_MESSAGE` nelle macro restano q
 
 In ordine di priorità, vince la prima che vale (`matrix/scene.py`):
 
-1. **spenta da GingerView** → matrice vuota, qualunque cosa succeda;
+1. **spenta da GingerView** → matrice vuota, qualunque cosa succeda. Subito dopo, per qualche
+   secondo, viene ciò che si chiede col **pulsante** ([09](09-pulsante-reset.md));
 2. **"Error"**, in negativo (sfondo acceso, scritta spenta) perché si noti, se Kalico è in `shutdown`/`error` o la stampa è in errore;
 3. **"Paused"** se la stampa è in pausa;
 4. **la stampa** al posto del messaggio `Printing`, se la stampa è in corso, come scelto in

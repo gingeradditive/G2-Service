@@ -15,4 +15,13 @@ dovrei inventare una convenzione che poi si propaga ovunque.
 
 ---
 
-*(nessuna domanda aperta al momento — le prossime partiranno da Q33)*
+## Pulsante ([09](09-pulsante-reset.md))
+
+**Q37** — Dove sta il pulsante: accessibile all'utente dall'esterno, incassato (da premere con una
+punta) o dentro il pannello? E quanto è lungo il cavo?
+
+A:
+
+**Q39** — Il factory reset dei dati della stampante serve ancora, o basta il reset della rete?
+
+A:

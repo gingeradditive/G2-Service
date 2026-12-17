@@ -9,3 +9,5 @@ luma.led_matrix>=1.7.0 ; sys_platform == "linux" and (platform_machine == "aarch
 luma.core>=2.4.0 ; sys_platform == "linux" and (platform_machine == "aarch64" or "arm" in platform_machine)
 spidev>=3.5 ; sys_platform == "linux" and (platform_machine == "aarch64" or "arm" in platform_machine)
 RPi.GPIO>=0.7.0 ; sys_platform == "linux" and (platform_machine == "aarch64" or "arm" in platform_machine)
+# Il pulsante su GPIO4 (docs/09-pulsante-reset.md).
+gpiod>=2.2 ; sys_platform == "linux" and (platform_machine == "aarch64" or "arm" in platform_machine)
