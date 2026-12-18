@@ -140,7 +140,7 @@ Responsabilità:
 6. Abilitare **SPI** per la matrice LED (`raspi-config nonint do_spi 0`) e rendere eseguibile
    `matrix/run_display.sh` — entrambi best-effort, vedi
    [06 — Cosa aggiunge `install.sh`](06-matrice-led.md#cosa-aggiunge-installsh).
-7. Collegare i plugin di Kalico (`kalico/*.py`) in `~/klipper/klippy/plugins/` con un symlink,
+7. Collegare i plugin di Kalico (`kalico/*.py`) in `~/kalico/klippy/plugins/` con un symlink,
    **senza riavviare Kalico**: vedi
    [10 — Installazione e aggiornamenti](10-zone-escluse.md#installazione-e-aggiornamenti).
 

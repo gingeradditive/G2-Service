@@ -1,6 +1,6 @@
 """Zone escluse negli angoli superiori del volume di stampa (docs 10).
 
-Plugin di Kalico: `install.sh` lo collega in `~/klipper/klippy/plugins/`, la cartella che
+Plugin di Kalico: `install.sh` lo collega in `~/kalico/klippy/plugins/`, la cartella che
 Kalico carica come `klippy/extras/` ma che git ignora. Si attiva con una sezione nella
 configurazione della stampante:
 

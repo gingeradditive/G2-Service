@@ -155,12 +155,19 @@ link_kalico_plugins() {
 	#
 	# Kalico NON viene riavviato: un aggiornamento lanciato durante una stampa la
 	# interromperebbe. La versione nuova del plugin entra in funzione al riavvio successivo.
-	local plugins_dir="$DESTDIR$REPO_HOME/klipper/klippy/plugins"
-	local plugin
+	#
+	# G2-OS installa Kalico in ~/kalico; ~/klipper è il nome storico di MainsailOS.
+	local plugins_dir="" candidate plugin
 
-	if [ ! -d "$plugins_dir" ]; then
-		warn "$plugins_dir non esiste (Kalico assente o troppo vecchio):" \
-			"i plugin di G2-Service non verranno caricati"
+	for candidate in kalico klipper; do
+		if [ -d "$DESTDIR$REPO_HOME/$candidate/klippy/plugins" ]; then
+			plugins_dir="$DESTDIR$REPO_HOME/$candidate/klippy/plugins"
+			break
+		fi
+	done
+	if [ -z "$plugins_dir" ]; then
+		warn "klippy/plugins/ non trovata in ~/kalico né in ~/klipper (Kalico assente o" \
+			"troppo vecchio): i plugin di G2-Service non verranno caricati"
 		return
 	fi
 	for plugin in "$REPO_DIR"/kalico/*.py; do
