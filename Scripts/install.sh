@@ -154,6 +154,35 @@ setup_matrix() {
 	fi
 }
 
+link_kalico_plugins() {
+	# I plugin di Kalico (docs 10) vivono in `kalico/` e Kalico li carica dalla sua cartella
+	# `klippy/plugins/`, che il suo .gitignore esclude: lì un symlink non sporca il repository
+	# di Kalico e Moonraker non lo segna come "dirty".
+	#
+	# Kalico NON viene riavviato: un aggiornamento lanciato durante una stampa la
+	# interromperebbe. La versione nuova del plugin entra in funzione al riavvio successivo.
+	#
+	# G2-OS installa Kalico in ~/kalico; ~/klipper è il nome storico di MainsailOS.
+	local plugins_dir="" candidate plugin
+
+	for candidate in kalico klipper; do
+		if [ -d "$DESTDIR$REPO_HOME/$candidate/klippy/plugins" ]; then
+			plugins_dir="$DESTDIR$REPO_HOME/$candidate/klippy/plugins"
+			break
+		fi
+	done
+	if [ -z "$plugins_dir" ]; then
+		warn "klippy/plugins/ non trovata in ~/kalico né in ~/klipper (Kalico assente o" \
+			"troppo vecchio): i plugin di G2-Service non verranno caricati"
+		return
+	fi
+	for plugin in "$REPO_DIR"/kalico/*.py; do
+		[ -e "$plugin" ] || continue
+		info "collego il plugin Kalico $(basename "$plugin")"
+		as_repo_user ln -sfn "$plugin" "$plugins_dir/$(basename "$plugin")"
+	done
+}
+
 install_unit() {
 	info "installo l'unit systemd in $UNIT_PATH"
 	as_root install -d -m 755 "$(dirname "$UNIT_PATH")"
@@ -308,6 +337,7 @@ main() {
 
 	ensure_venv
 	setup_matrix
+	link_kalico_plugins
 	install_unit
 	ensure_etc_dir
 	install_nginx_location

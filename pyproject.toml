@@ -1,8 +1,9 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # `matrix/` è una cartella di script, non un pacchetto: i suoi moduli si importano per nome
-# come fa il servizio (`import scene`), quindi la cartella va nel path dei test.
-pythonpath = [".", "matrix"]
+# come fa il servizio (`import scene`), quindi la cartella va nel path dei test. Lo stesso
+# vale per `kalico/`, i plugin che Kalico carica per nome dalla sua cartella `plugins/`.
+pythonpath = [".", "matrix", "kalico"]
 
 [tool.ruff]
 line-length = 99
