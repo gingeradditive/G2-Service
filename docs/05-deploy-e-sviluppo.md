@@ -86,8 +86,17 @@ che durano sono job asincroni che rispondono subito
 
 G2-Service non ha un meccanismo di aggiornamento proprio: si aggiorna come Kalico, Crowsnest e
 GingerView, tramite l'`update_manager` di Moonraker (`type: git_repo`). Moonraker confronta il
-repository locale con `origin`, fa `git pull`, reinstalla le dipendenze, richiama lo script di
-installazione e riavvia il servizio.
+repository locale con `origin`, fa `git pull`, reinstalla le dipendenze Python nel venv e
+riavvia il servizio.
+
+Moonraker **non esegue** `Scripts/install.sh`. Di `install_script` legge solo le righe
+`PKGLIST="..."`, per sapere quali pacchetti di sistema installare (verificato nel sorgente,
+`update_manager/app_deploy.py`). Tutto quello che `install.sh` fa fuori dal repository (unit
+systemd, `location` nginx, `/etc/g2/`, SPI, symlink) un aggiornamento da Moonraker **non lo
+applica**: quando cambia, sulle macchine già installate si lancia a mano
+`sudo bash ~/G2-Service/Scripts/install.sh` (vedi [`Scripts/install.sh`](#scriptsinstallsh)).
+Il riavvio di `g2-service` invece non richiede sudo: Moonraker lo fa via D-Bus, con le regole
+polkit che installa per sé, perché il servizio è in `moonraker.asvc`.
 
 ```ini
 [update_manager g2-service]
@@ -120,8 +129,12 @@ repository deve contenerlo, altrimenti la macchina perde la capacità di aggiorn
 Invocato alla prima installazione dal modulo
 [`modules/generic/69-G2-Service`](https://github.com/gingeradditive/G2-OS-dev/blob/main/modules/generic/69-G2-Service)
 di G2-OS come `sudo -u pi bash ./Scripts/install.sh` — gira quindi **come utente `pi`**, con sudo
-passwordless disponibile (default su Raspberry Pi OS). Lo stesso script è poi l'`install_script`
-richiamato da Moonraker a ogni aggiornamento, quindi **deve essere idempotente**.
+passwordless disponibile durante la build. Sulle macchine già installate si rilancia **a mano**,
+quando un aggiornamento cambia qualcosa fuori dal repository: Moonraker non lo esegue (vedi
+sopra). Le immagini G2-OS tolgono il sudo senza password alla fine della build
+(`98-remove-passwordless-sudo`), quindi a mano si lancia come root:
+`sudo bash ~/G2-Service/Scripts/install.sh`. Può girare più volte, quindi **deve essere
+idempotente**.
 
 > Il repository dell'immagine è `gingeradditive/G2-OS-dev` (privato, branch `main`). Il vecchio
 > `gingeradditive/G2-OS` è il primo tentativo, abbandonato: quello che c'è lì non gira più.
