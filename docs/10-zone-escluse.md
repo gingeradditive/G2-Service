@@ -1,9 +1,9 @@
 # 10 — Zone escluse negli angoli superiori
 
-> Plugin scritto e coperto da test, non ancora provato su una macchina. Le modifiche alla
-> configurazione della stampante (homing, `END_PRINT`, sezione con i cubi di prova) sono nella
-> cartella `config/` locale, da cui la configurazione si copia a mano sulle macchine. Mancano
-> le misure reali delle zone.
+> Plugin provato sulla macchina di sviluppo il 2026-12-18 con i cubi di prova (vedi
+> [Prove sulla macchina di sviluppo](#prove-sulla-macchina-di-sviluppo)). Le modifiche alla
+> configurazione (homing, `END_PRINT`, sezione `[corner_exclusion]`) sono state applicate ai
+> file della macchina. Mancano le misure reali delle zone.
 > Codice: [`kalico/corner_exclusion.py`](../kalico/corner_exclusion.py), test:
 > [`tests/test_corner_exclusion.py`](../tests/test_corner_exclusion.py).
 
@@ -189,8 +189,28 @@ Senza la sezione `[corner_exclusion]` la macro si comporta come prima
 
 ## Prove sulla macchina di sviluppo
 
-Prima con cubi "giganti", alti mezza stampante, così da essere sicuramente più grandi delle
-zone vere: `size_x: 300`, `size_y: 300`, `size_z: 500`. I valori reali si mettono alla fine.
+Cubi "giganti", alti mezza stampante, così da essere sicuramente più grandi delle zone vere:
+`size_x: 300`, `size_y: 300`, `size_z: 500` (zone da Z 550, X libera 300–800, Y libera
+300–700). I valori reali si mettono alla fine.
+
+Prove del 2026-12-18 sulla 192.168.1.112, tutte riuscite:
+
+| # | Comando | Risultato |
+|---|---|---|
+| 1 | `G28` | Z per primo, poi X e Y: fine in X0 Y1000 Z48, in basso |
+| 2 | `G1 X500 Y500`, `G1 Z600` | consentito, in alto al centro |
+| 3 | `G1 X100 Y900` a Z600 | rifiutato, nessun movimento: `Move into corner exclusion zone (X min, Y max): 100.000 900.000 600.000 [0.000]` |
+| 4 | `G1 X300 Y900` a Z600 | consentito, sul bordo |
+| 5 | `G28 X` da X300 Y900 Z600 | rifiutato (`Error during homing move: ...`), motori spenti |
+| 6 | `END_PRINT` da X500 Y900 Z600 | alza a 610 e parcheggia con `G1 X300` |
+| 7 | `END_PRINT` da X100 Y900 Z545 | alza solo fino a 550, poi `G28 X` fino a X0 sul bordo |
+
+Nella prova 5 Kalico riporta X0 come posizione: dopo un homing fallito imposta come
+posizione l'arrivo previsto, anche se il movimento è stato rifiutato prima di generare
+passi. La testa resta dov'era e gli assi risultano non azzerati.
+
+Sulla macchina di sviluppo Kalico è in `~/kalico` e `sudo` chiede la password: `install.sh`
+va lanciato come root (`sudo bash Scripts/install.sh`).
 
 ## Punti aperti
 
