@@ -119,14 +119,23 @@ Kalico carica i plugin da `klippy/plugins/` come quelli di `klippy/extras/`, e i
 collega con un symlink ogni `kalico/*.py`. Così gli aggiornamenti di Kalico non lo toccano e
 Moonraker non segna il repository come "dirty".
 
-Lo script gira in due momenti, e il plugin è coperto in entrambi:
+Quando nasce il symlink:
 
-1. alla creazione dell'immagine, dal modulo `69-G2-Service` di G2-OS. Kalico è già installato,
-   perché il suo modulo (`50-kalico`) gira prima;
-2. a ogni aggiornamento di G2-Service da Moonraker.
+- **Immagini nuove:** alla creazione dell'immagine, perché il modulo `69-G2-Service` di G2-OS
+  lancia `install.sh`. Kalico è già installato, perché il suo modulo (`50-kalico`) gira prima.
+- **Macchine già installate:** serve **un lancio a mano**, `sudo bash Scripts/install.sh`.
+  Moonraker non esegue `install.sh` durante gli aggiornamenti: legge `install_script` solo
+  per estrarre i pacchetti di sistema dalle righe `PKGLIST` (verificato nel sorgente di
+  Moonraker, `update_manager/app_deploy.py`). Serve `sudo` perché le immagini G2-OS tolgono
+  il sudo senza password.
 
-`install.sh` **non riavvia Kalico**: un aggiornamento lanciato durante una stampa la
-interromperebbe. La versione nuova del plugin entra in funzione al riavvio successivo.
+Una volta creato il symlink, gli aggiornamenti del plugin arrivano con quelli di G2-Service,
+perché il symlink punta al file nel repository. Un plugin **nuovo** in `kalico/` richiede
+invece un altro lancio di `install.sh`.
+
+`install.sh` **non riavvia Kalico**: lanciato durante una stampa la interromperebbe. Allo
+stesso modo, un aggiornamento di G2-Service da Moonraker non riavvia Kalico. La versione
+nuova del plugin entra in funzione al riavvio successivo.
 
 Il plugin si appoggia a un'interfaccia interna di Kalico (`check_move` e lo stato della
 cinematica). Se cambiasse andrebbe adattato; il plugin è di poche decine di righe e un
