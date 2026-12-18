@@ -148,6 +148,28 @@ setup_matrix() {
 	fi
 }
 
+link_kalico_plugins() {
+	# I plugin di Kalico (docs 10) vivono in `kalico/` e Kalico li carica dalla sua cartella
+	# `klippy/plugins/`, che il suo .gitignore esclude: lì un symlink non sporca il repository
+	# di Kalico e Moonraker non lo segna come "dirty".
+	#
+	# Kalico NON viene riavviato: un aggiornamento lanciato durante una stampa la
+	# interromperebbe. La versione nuova del plugin entra in funzione al riavvio successivo.
+	local plugins_dir="$DESTDIR$REPO_HOME/klipper/klippy/plugins"
+	local plugin
+
+	if [ ! -d "$plugins_dir" ]; then
+		warn "$plugins_dir non esiste (Kalico assente o troppo vecchio):" \
+			"i plugin di G2-Service non verranno caricati"
+		return
+	fi
+	for plugin in "$REPO_DIR"/kalico/*.py; do
+		[ -e "$plugin" ] || continue
+		info "collego il plugin Kalico $(basename "$plugin")"
+		as_repo_user ln -sfn "$plugin" "$plugins_dir/$(basename "$plugin")"
+	done
+}
+
 install_unit() {
 	info "installo l'unit systemd in $UNIT_PATH"
 	as_root install -d -m 755 "$(dirname "$UNIT_PATH")"
@@ -302,6 +324,7 @@ main() {
 
 	ensure_venv
 	setup_matrix
+	link_kalico_plugins
 	install_unit
 	ensure_etc_dir
 	install_nginx_location
