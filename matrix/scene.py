@@ -14,6 +14,8 @@ from dataclasses import dataclass, field, replace
 READY_TEXT = "G2 Ready"
 ERROR_TEXT = "Error"
 PAUSED_TEXT = "Paused"
+# Mentre la stampante si avvia: "G2 Ready" solo quando Kalico è pronto e c'è la rete.
+LOADING_TEXT = "Loading..."
 
 # Finché la stampante non ha un seriale scritto in `/etc/g2/serial` (FAC-1) si mostra questo.
 SERIAL_PLACEHOLDER = "G2-0001-26"
@@ -321,11 +323,13 @@ class SceneSelector:
             and message_age is not None
             and message_age >= settings.return_to_idle_minutes * 60
         )
-        idle = message in self.config.idle_messages or back_to_idle
+        # Nessun messaggio = Kalico non ha ancora mandato quello di avvio: si sta accendendo.
+        idle = message is None or message in self.config.idle_messages or back_to_idle
         if not idle:
             self._idle_since = None
 
-        # Priorità: spenta → errore → pausa → stampa → riposo → fine stampa → ultimo messaggio.
+        # Priorità: spenta → errore → pausa → stampa → avvio → riposo → fine stampa → ultimo
+        # messaggio.
         if not enabled:
             return BLANK
         if printer is not None:
@@ -335,6 +339,10 @@ class SceneSelector:
                 return text_scene(PAUSED_TEXT)
             if message == self.config.progress_message and printer.print_state == "printing":
                 return print_scene(settings.print_display, printer, message)
+        if self._loading(idle, printer, ip):
+            # Il ciclo di riposo parte da capo quando la stampante è davvero pronta.
+            self._idle_since = None
+            return text_scene(LOADING_TEXT)
         if idle:
             if self._idle_since is None:
                 self._idle_since = now
@@ -342,6 +350,18 @@ class SceneSelector:
         if finished:
             return after_print_scene(settings.after_print_display, message, printer, now)
         return text_scene(message or "")
+
+    @staticmethod
+    def _loading(idle: bool, printer: PrinterStatus | None, ip: str | None) -> bool:
+        """La stampante si sta ancora avviando: Kalico non è pronto, o (a riposo) Moonraker non
+        risponde o manca la rete. Senza rete GingerView non si apre, quindi non è "pronta".
+
+        TODO(AP-4): se la rete non arriva, la stampante aprirà l'Access Point e qui si mostrerà
+        "WiFi setup" (docs/TODO.md).
+        """
+        if printer is not None and printer.klippy_state == "startup":
+            return True
+        return idle and (printer is None or printer.klippy_state != "ready" or not ip)
 
     @staticmethod
     def _idle_scene(
@@ -360,8 +380,8 @@ class SceneSelector:
             elif item.id == "custom":
                 cycle.append((text_scene(settings.custom_text), item.seconds))
         if not cycle:
-            # Nessuna voce mostrabile (tutte spente, o solo l'IP e niente rete): meglio dire che
-            # la stampante è pronta che lasciare la matrice vuota come se fosse rotta.
+            # Nessuna voce mostrabile (tutte spente): meglio dire che la stampante è pronta che
+            # lasciare la matrice vuota come se fosse rotta.
             return text_scene(READY_TEXT)
         t = elapsed % sum(seconds for _, seconds in cycle)
         for scene, seconds in cycle:

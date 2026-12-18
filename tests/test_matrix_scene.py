@@ -4,6 +4,7 @@ import pytest
 from scene import (
     BLANK,
     ERROR_SCENE,
+    LOADING_TEXT,
     READY_TEXT,
     IdleItem,
     MatrixConfig,
@@ -18,18 +19,22 @@ from scene import (
 )
 
 PRINTING = PrinterStatus(klippy_state="ready", print_state="printing", progress=0.474)
+STANDBY = PrinterStatus(klippy_state="ready", print_state="standby", progress=0.0)
+STARTUP = PrinterStatus(klippy_state="startup", print_state="standby", progress=0.0)
 
 
 def choose(selector=None, **kwargs):
     selector = selector or SceneSelector()
-    args = {"now": 0.0, "enabled": True, "message": None, "printer": None, "ip": None}
+    # Di default la stampante è pronta e in rete: ogni test cambia solo ciò che prova.
+    args = {"now": 0.0, "enabled": True, "message": None, "printer": STANDBY, "ip": "10.0.0.9"}
     args.update(kwargs)
     return selector.choose(**args)
 
 
 def test_last_message_when_nothing_else_applies():
     assert choose(message="Finish") == text_scene("Finish")
-    assert choose(message=None) == BLANK
+    # Nessun messaggio ma stampante pronta e in rete: come il messaggio di avvio.
+    assert choose(message=None) == text_scene(READY_TEXT)
 
 
 def test_off_hides_everything_even_errors():
@@ -93,8 +98,35 @@ def test_idle_cycle_restarts_from_ready_after_another_message():
     assert choose(selector, now=13.0, message="G2", ip="10.0.0.2") == text_scene(READY_TEXT)
 
 
-def test_idle_without_network_shows_only_ready():
-    assert choose(now=13.0, message="G2", ip=None) == text_scene(READY_TEXT)
+def test_loading_while_booting():
+    # Appena acceso: Kalico non ha ancora mandato niente e Moonraker non risponde.
+    assert choose(message=None, printer=None, ip=None) == text_scene(LOADING_TEXT)
+    # Kalico si avvia (anche dopo un FIRMWARE_RESTART), qualunque sia l'ultimo messaggio.
+    assert choose(message="G2 Ready", printer=STARTUP) == text_scene(LOADING_TEXT)
+    assert choose(message="Finish", printer=STARTUP) == text_scene(LOADING_TEXT)
+
+
+def test_ready_only_when_kalico_ready_and_connected():
+    assert choose(message="G2 Ready", printer=None) == text_scene(LOADING_TEXT)
+    assert choose(message="G2 Ready", ip=None) == text_scene(LOADING_TEXT)
+    assert choose(message="G2 Ready") == text_scene(READY_TEXT)
+    # Un errore all'avvio si vede subito, non resta nascosto dietro "Loading...".
+    shutdown = PrinterStatus("shutdown", "standby", 0.0)
+    assert choose(message=None, printer=shutdown) == ERROR_SCENE
+
+
+def test_loading_does_not_hide_other_messages_when_moonraker_is_slow():
+    # Moonraker che non risponde un momento durante una stampa non deve far comparire
+    # "Loading...": resta il messaggio della macro.
+    assert choose(message="Starting", printer=None) == text_scene("Starting")
+
+
+def test_idle_cycle_starts_from_ready_once_loaded():
+    selector = SceneSelector()
+    choose(selector, now=0.0, message="G2 Ready", printer=STARTUP)
+    choose(selector, now=40.0, message="G2 Ready", printer=STARTUP)
+    assert choose(selector, now=50.0, message="G2 Ready") == text_scene(READY_TEXT)
+    assert choose(selector, now=62.0, message="G2 Ready") == text_scene("10.0.0.9", tiny=True)
 
 
 def test_parse_printer_status_and_rounding():
@@ -198,14 +230,14 @@ def test_idle_items_order_durations_and_serial():
 
 
 def test_idle_falls_back_to_ready_when_nothing_can_be_shown():
-    only_ip = settings(
+    all_off = settings(
         idle_items=(
             IdleItem("ready", False, 5),
-            IdleItem("ip", True, 3),
+            IdleItem("ip", False, 3),
             IdleItem("serial", False, 5),
         )
     )
-    assert choose(now=1.0, message="G2", ip=None, settings=only_ip) == text_scene(READY_TEXT)
+    assert choose(now=1.0, message="G2", settings=all_off) == text_scene(READY_TEXT)
 
 
 def test_settings_from_raw_is_tolerant():

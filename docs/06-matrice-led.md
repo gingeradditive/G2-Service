@@ -118,7 +118,12 @@ In ordine di priorità, vince la prima che vale (`matrix/scene.py`):
    `DashboardPrintJobPanel` (dal ritmo reale appena l'avanzamento supera lo 0,1%, prima dalla
    stima dello slicer nei metadati del file; se non c'è nessuna delle due, `Printing`). I tempi
    sono al minuto;
-5. **il ciclo di riposo** al posto del messaggio di avvio `G2` o `G2 Ready` (e dopo Finish/Cancel, se è
+5. **"Loading..."** mentre la stampante si avvia: prima che Kalico mandi il messaggio di avvio,
+   mentre Kalico è in `startup` (anche dopo un `FIRMWARE_RESTART`) e, al posto del ciclo di
+   riposo, finché Moonraker non risponde o non c'è un indirizzo di rete. "G2 Ready" compare
+   solo quando la stampante è pronta **e** raggiungibile da GingerView. Se la rete non arriva,
+   un domani la stampante aprirà l'Access Point e qui comparirà `WiFi setup` (`AP-4`);
+6. **il ciclo di riposo** al posto del messaggio di avvio `G2` o `G2 Ready` (e dopo Finish/Cancel, se è
    scaduto il tempo scelto in `returnToIdleMinutes`): le voci scelte in GingerView
    (`idleItems`), ognuna per i suoi secondi, nell'ordine dell'elenco. Default: "G2 Ready" 12 s,
    IP 3 s, seriale spento (5 s), testo personalizzato spento (5 s).
@@ -129,14 +134,14 @@ In ordine di priorità, vince la prima che vale (`matrix/scene.py`):
    - **Seriale**: letto da `/etc/g2/serial` (FAC-1); finché manca si mostra il segnaposto
      `G2-0001-26`.
    - IP e seriale usano il font piccolo di luma (4 px a carattere) per stare fermi nei 64 px.
-   - Se nessuna voce si può mostrare (solo l'IP e niente rete) resta "G2 Ready";
-6. **dopo una stampa**, con i messaggi `Finish`/`Cancel` (configurabili con
+   - Se nessuna voce si può mostrare resta "G2 Ready";
+7. **dopo una stampa**, con i messaggi `Finish`/`Cancel` (configurabili con
    `MATRIX_FINISH_MESSAGES`): il messaggio, la durata della stampa conclusa
    (`print_stats.print_duration`, `5h 12m`) o i due alternati ogni 4 s (`afterPrintDisplay`).
    Senza una durata nota resta il messaggio. Con `returnToIdleMinutes` > 0, passati quei minuti
    dall'arrivo del messaggio si torna al ciclo di riposo; l'età del messaggio si legge
    dall'mtime di `/run/g2-matrix/message`, quindi vale anche dopo un riavvio del servizio;
-7. **l'ultimo messaggio** (`Starting`, …).
+8. **l'ultimo messaggio** (`Starting`, …).
 
 **Caratteri.** I font di luma hanno 256 glifi della code page 437 e li cercano con `ord(c)`:
 un "€" faceva cadere il servizio (IndexError) e "ù" usciva come un altro simbolo. I testi si
