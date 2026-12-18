@@ -39,14 +39,15 @@ connettersi cambia l'indirizzo IP della macchina e fa cadere la richiesta in cor
 ## Installazione sulla stampante
 
 ```bash
-bash ./Scripts/install.sh
+sudo bash ./Scripts/install.sh
 ```
 
 Idempotente: crea il venv, installa l'unit systemd, deposita la `location` nginx, crea
 `/etc/g2/`, abilita SPI per la matrice LED e registra il servizio nell'update manager di
 Moonraker. Lo invoca G2-OS alla
-creazione dell'immagine e Moonraker a ogni aggiornamento. Vedi
-[05 — Deploy](docs/05-deploy-e-sviluppo.md).
+creazione dell'immagine. Moonraker **non** lo esegue negli aggiornamenti (fa solo `git pull`,
+dipendenze Python e riavvio): sulle macchine già installate va rilanciato a mano quando cambia
+qualcosa fuori dal repository. Vedi [05 — Deploy](docs/05-deploy-e-sviluppo.md).
 
 ## Matrice LED
 

@@ -59,9 +59,11 @@ sistema, esattamente come rete e orologio. Kalico non la conosce e Moonraker non
 
 La ragione pratica pesa quanto quella di principio: così il codice della matrice **si aggiorna
 da solo**. Il blocco `[update_manager g2-service]` che è già su ogni macchina
-([05](05-deploy-e-sviluppo.md#aggiornamento-tramite-lupdate_manager-di-moonraker)) fa `git pull`,
-reinstalla le dipendenze e richiama `Scripts/install.sh`: la matrice entra in quel giro senza
-aggiungere né un repository né un blocco `update_manager`. Il suo servizio systemd
+([05](05-deploy-e-sviluppo.md#aggiornamento-tramite-lupdate_manager-di-moonraker)) fa `git pull`
+e reinstalla le dipendenze: la matrice entra in quel giro senza aggiungere né un repository né
+un blocco `update_manager`. Moonraker però non esegue `Scripts/install.sh`: le modifiche alla
+unit `g2-matrix` o a SPI arrivano sulle macchine già installate solo rilanciando lo script a
+mano. Il suo servizio systemd
 (`g2-matrix`) è legato a `g2-service` con `PartOf=`: quando Moonraker riavvia `g2-service` dopo
 un aggiornamento si riavvia anche la matrice, senza toccare `managed_services`.
 
@@ -359,8 +361,8 @@ Il marker copre sia `aarch64` sia `armv7l` perché non è detto quale delle due 
 - **Moonraker aggiorna anche la matrice.** L'`update_manager` reinstalla `requirements` a ogni
   aggiornamento, ma installa *un solo* file di requirements in *un solo* venv, quelli dichiarati
   nel blocco. Dipendenze messe altrove (un `matrix/requirements.txt`, un `matrix/venv`) dovrebbe
-  aggiornarle `install.sh`, che Moonraker richiama solo quando cambiano le dipendenze di sistema:
-  un giro più fragile per nessun vantaggio.
+  aggiornarle `install.sh`, che Moonraker non esegue mai (ne legge solo le righe `PKGLIST`):
+  andrebbe rilanciato a mano su ogni macchina, un giro più fragile per nessun vantaggio.
 - **Il repository resta installabile fuori dal Raspberry.** I marker escludono quei quattro
   pacchetti su macOS e su Linux x86, dove non compilano nemmeno: `pip install -r requirements.txt`
   continua a funzionare per lo sviluppo del servizio web, che con la matrice non c'entra.
@@ -395,7 +397,8 @@ non fosse così, il rimedio è nel modulo di G2-OS, non qui.
 
 L'abilitazione di SPI potrebbe stare, in alternativa, nel modulo `69-G2-Service` di G2-OS
 insieme alle `DEPS`. Sta in `install.sh` perché così vale anche per le macchine già in campo, che
-il modulo non lo rieseguono mai più.
+il modulo non lo rieseguono mai più. Su quelle però `install.sh` va lanciato a mano: Moonraker
+non lo esegue.
 
 ## Migrazione dalla macchina attuale
 
@@ -405,5 +408,7 @@ restassero tutti e due, il vecchio continuerebbe a funzionare e nasconderebbe un
 del nuovo che non ha mai avuto effetto.
 
 Le macchine che hanno già il modello "un processo per messaggio" passano al servizio con un
-normale aggiornamento: `install.sh` chiude il vecchio processo, installa e avvia `g2-matrix`.
+aggiornamento **seguito da un lancio a mano** di `sudo bash Scripts/install.sh`: è lo script che
+chiude il vecchio processo, installa e avvia `g2-matrix`, e Moonraker non lo esegue. Con il solo
+aggiornamento da Moonraker la unit `g2-matrix` non viene installata.
 `run_display.sh` cambia comportamento ma non percorso, quindi `90_matrix.cfg` resta com'è.
