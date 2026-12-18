@@ -1,7 +1,9 @@
 # 10 — Zone escluse negli angoli superiori
 
-> Plugin scritto e coperto da test, non ancora provato su una macchina. Mancano le modifiche
-> alla configurazione della stampante (homing e `END_PRINT`) e le misure reali delle zone.
+> Plugin scritto e coperto da test, non ancora provato su una macchina. Le modifiche alla
+> configurazione della stampante (homing, `END_PRINT`, sezione con i cubi di prova) sono nella
+> cartella `config/` locale, da cui la configurazione si copia a mano sulle macchine. Mancano
+> le misure reali delle zone.
 > Codice: [`kalico/corner_exclusion.py`](../kalico/corner_exclusion.py), test:
 > [`tests/test_corner_exclusion.py`](../tests/test_corner_exclusion.py).
 
@@ -143,7 +145,10 @@ errore si vedrebbe subito all'avvio di Kalico.
 
 Con i cubi di prova 300 × 300 × 500: `z_start` 550, X libera 300–800, Y libera 300–700.
 
-## Modifiche alla configurazione della stampante (da fare)
+## Modifiche alla configurazione della stampante
+
+In `config/G2-Configs/`: `[homing_override]` in `40_probe.cfg`, `END_PRINT` in
+`80_system.cfg`, `[corner_exclusion]` in fondo a `10_kinematics.cfg`.
 
 ### Homing
 
@@ -172,9 +177,15 @@ spostato a mano o se la corrente è saltata durante un movimento.
 `END_PRINT` parcheggia con `G28 X`. Con una stampa alta e Y vicino a 1000 andrebbe verso X0
 restando in alto, dentro l'angolo X0 Y1000: ora il plugin lo rifiuta e spegne i motori.
 
-- **Z fino a `z_start`:** parcheggio come oggi.
+- **Sollevamento:** se l'ugello è in un angolo (X e Y fuori dalle fasce libere) e sotto
+  `z_start`, i 10 mm di sollevamento si fermano a `z_start`, sul bordo della zona.
+- **Z fino a `z_start`:** parcheggio come oggi, con `G28 X`.
 - **Z sopra `z_start`:** `G1 X{printer.corner_exclusion.clear_x_min}`, sul bordo del cubo,
-  invece che a X0.
+  invece che a X0. A quell'altezza l'ugello è per forza in una fascia libera in X o in Y,
+  quindi lo spostamento solo in X non attraversa nessuna zona.
+
+Senza la sezione `[corner_exclusion]` la macro si comporta come prima
+(`'corner_exclusion' in printer` è falso).
 
 ## Prove sulla macchina di sviluppo
 
