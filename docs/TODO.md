@@ -78,6 +78,7 @@ essere finita e verificata prima.
 - `AP-1` Definire il comportamento con **un solo adattatore**: `wlan0` non può fare Access Point e client insieme, quindi passare in modalità AP significa staccarsi da ogni rete, e la scansione mentre l'AP è attivo va verificata sul campo. Da chiarire prima di scrivere codice → da decidere
 - `AP-2` Apertura automatica dell'AP all'avvio quando nessuna rete salvata è raggiungibile e non c'è Ethernet, e chiusura una volta completata la configurazione — dipende da `AP-1`
 - `AP-3` Campo `apActive` su `/service/network/status`, così GingerView sa di dover mostrare il wizard invece della pagina di rete normale — dipende da `AP-2`
+- `AP-4` Matrice: mentre l'AP è aperto mostra `WiFi setup` al posto di "Loading...", lo stesso testo del segnaposto del pulsante ([06](06-matrice-led.md#cosa-mostra), [09](09-pulsante-reset.md)) — dipende da `AP-2`
 
 ## Estensioni valutate ma non pianificate
 
