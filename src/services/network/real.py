@@ -63,7 +63,9 @@ _TYPE_PRIORITY = {InterfaceType.ETHERNET: 0, InterfaceType.WIFI: 1}
 
 # Marcatori nei messaggi di `nmcli` (in inglese: i comandi girano con LC_ALL=C).
 _AUTH_MARKERS = ("secrets were required", "no secrets", "802-1x", "psk", "invalid password")
-_NOT_FOUND_MARKERS = ("no network with ssid", "not found")
+# "could not be found" è il motivo di attivazione fallita quando si cerca una rete nascosta che
+# non risponde: con `hidden yes` nmcli non dice "no network with ssid".
+_NOT_FOUND_MARKERS = ("no network with ssid", "not found", "could not be found")
 
 
 class NmcliNetworkService:
@@ -201,8 +203,23 @@ class NmcliNetworkService:
         args = ["--wait", str(CONNECT_WAIT), "device", "wifi", "connect", ssid]
         if password:
             args += ["password", password]
+        if not await self._in_scan(ssid):
+            # Una rete nascosta non trasmette il nome: senza `hidden yes` nmcli la cerca solo
+            # nell'elenco della scansione e risponde "No network with SSID". Con il flag la
+            # sonda per nome e salva il profilo con `802-11-wireless.hidden=yes`, che serve
+            # anche a ritrovarla da sola al riavvio. Su una rete visibile non fa danni.
+            args += ["hidden", "yes"]
         args += ["ifname", WIFI_DEVICE]
         return await nmcli(*args, timeout=CONNECT_TIMEOUT)
+
+    async def _in_scan(self, ssid: str) -> bool:
+        """Se lo SSID compare nella scansione in cache. Una scansione non leggibile vale
+        "no": il tentativo come rete nascosta funziona comunque anche su una visibile."""
+        try:
+            access_points = await self._access_points()
+        except SystemToolUnavailableError:
+            return False
+        return any(access_point.ssid == ssid for access_point in access_points)
 
     async def _restore_autoconnect(self, ssid: str) -> None:
         """`disconnect` spegne l'autoconnect: connettersi di nuovo deve riaccenderlo, o al

@@ -107,6 +107,21 @@ def test_wifi_connect_ssid_non_in_scansione_fallisce_come_job_non_come_errore_ht
     assert finished["error"]["code"] == "WIFI_NETWORK_NOT_FOUND"
 
 
+def test_wifi_connect_rete_nascosta_scrivendo_lo_ssid(client: TestClient):
+    # Nella scansione la rete nascosta non ha nome...
+    networks = client.get(f"{_PREFIX}/wifi/networks").json()
+    assert any(n["isHidden"] and n["ssid"] == "" for n in networks)
+    assert all(n["ssid"] != "Ginger-Nascosta" for n in networks)
+
+    # ...ma scrivendo lo SSID a mano ci si connette.
+    response = client.post(
+        f"{_PREFIX}/wifi/connect", json={"ssid": "Ginger-Nascosta", "password": "segreta1"}
+    )
+    finished = _wait_job(client, response.json()["jobId"])
+    assert finished["status"] == "succeeded"
+    assert finished["result"]["ssid"] == "Ginger-Nascosta"
+
+
 def test_wifi_connect_due_volte_di_seguito_e_conflitto(client: TestClient):
     first = client.post(f"{_PREFIX}/wifi/connect", json={"ssid": "Ginger-Lab"})
     assert first.status_code == 202

@@ -101,7 +101,10 @@ job riuscito è `{ ssid, ip: { ipv4, ipv6, mac } }` per `connect` e
 - Uno stesso SSID compare **una volta sola**, con il segnale migliore: senza questo un elenco
   da mostrare all'utente conterrebbe una riga per access point, cioè due per ogni rete
   dual-band e altrettante per ogni ripetitore.
-- Le reti nascoste hanno `ssid: ""` e `isHidden: true`.
+- Le reti nascoste hanno `ssid: ""` e `isHidden: true`. Per connettersi a una di queste il
+  client manda lo SSID scritto dall'utente alla stessa `wifi/connect`: se lo SSID non compare
+  nella scansione il servizio lo cerca come rete nascosta (`nmcli ... hidden yes`) e il profilo
+  salvato resta marcato come nascosto, così la macchina la ritrova anche dopo un riavvio.
 
 ### Password e profili salvati
 

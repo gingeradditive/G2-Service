@@ -72,7 +72,8 @@ def _default_access_points() -> list[_AccessPoint]:
         _AccessPoint("Officina", 54, "WPA1 WPA2", 2412),
         _AccessPoint("TIM-38271640", 37, "WPA2", 2462),
         _AccessPoint("Vodafone-Casa", 22, "WPA3", 5745),
-        _AccessPoint("", 45, "WPA2", 2422, hidden=True),
+        # Nella scansione esce senza nome; ci si connette scrivendo lo SSID a mano.
+        _AccessPoint("Ginger-Nascosta", 45, "WPA2", 2422, hidden=True),
     ]
 
 
@@ -159,7 +160,7 @@ class MockNetworkService:
             return []
         networks = [
             WifiNetwork(
-                ssid=access_point.ssid,
+                ssid="" if access_point.hidden else access_point.ssid,
                 signal_strength=access_point.signal,
                 security=access_point.security,
                 frequency=access_point.frequency,
