@@ -7,13 +7,19 @@
 #   1. alla creazione dell'immagine, dal modulo `69-G2-Service` di G2-OS, come
 #      `sudo -u pi bash ./Scripts/install.sh` — quindi **dentro il chroot di build**, dove
 #      systemd non è realmente attivo;
-#   2. a ogni aggiornamento, come `install_script` dell'update_manager di Moonraker.
+#   2. a mano su una macchina già installata, come `sudo bash Scripts/install.sh`, quando
+#      un aggiornamento cambia qualcosa fuori dal repository (unit systemd, nginx, symlink).
+#
+# Moonraker **non** lo esegue: negli aggiornamenti fa `git pull`, reinstalla i requirements
+# nel venv e riavvia il servizio. Di `install_script` legge solo le righe `PKGLIST="..."`,
+# per installare i pacchetti di sistema (docs 05).
 #
 # Da qui la regola che governa tutto il file: **è idempotente**. Ogni passo o è già a posto
 # e non fa niente, o porta il sistema nello stato voluto; nessuno assume di essere il primo.
 #
-# Gira come utente normale (`pi`) con sudo passwordless, che è il default di Raspberry Pi OS,
-# ma sopravvive anche se qualcuno lo lancia come root.
+# Nel chroot di build gira come utente normale (`pi`) con sudo senza password. Le immagini
+# G2-OS tolgono il sudo senza password alla fine della build (`98-remove-passwordless-sudo`),
+# quindi sulla macchina finita si lancia come root, con `sudo`.
 #
 # `DESTDIR` sposta tutti i percorsi di sistema sotto un prefisso, come in `make install`:
 # serve a esercitare lo script su una radice finta senza toccare la macchina.
